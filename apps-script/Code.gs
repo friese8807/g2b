@@ -68,6 +68,7 @@ function handle_(req) {
     if (a === 'rivalLoad') { try { rivalInstall_(); } catch (e) {} return ok_(rivalLoad_()); }
     if (a === 'rivalSettings') { rivalSettings_(req); return ok_(rivalLoad_()); }
     if (a === 'widget') return ok_(widget_());
+    if (a === 'noticeFiles') return ok_(noticeFiles_(String(req.no || '').trim().toUpperCase()));
     if (a === 'search') return ok_(search_(req.text || '', Number(req.days) || 30, req.kinds || settings_().kinds));
     if (a === 'watch') { addWatch_(req.item); return ok_(snapshot_()); }
     if (a === 'unwatch') { removeWatch_(req.no); return ok_(snapshot_()); }
@@ -350,6 +351,26 @@ function mapNotice_(r) {
     opengDt: r.opengDt || '', price: Number(r.presmptPrce || r.asignBdgtAmt || 0) || 0, kind: r._kind || 'Servc',
     urgent: d.urgent, url: d.url, info: d.sections, files: specFiles_(r),
   };
+}
+/** 공고 하나의 첨부파일 전부: 공고 첨부(ntceSpecDoc) + e발주 첨부(제안요청서·과업지시서가 주로 여기) — 제안실이 부른다.
+ *  e발주 첨부 조회 이름은 문서마다 달라 새 주소/옛 주소를 차례로 시도하고, 받은 칸 이름을 dbg 로 돌려준다 */
+function noticeFiles_(no) {
+  const files = [], dbg = [], seen = {};
+  const add = (n, u) => { u = String(u || '').trim(); if (u && !seen[u]) { seen[u] = 1; files.push([String(n || '첨부').trim(), u]); } };
+  if (!/^[A-Z0-9]{8,20}$/.test(no)) return { files, dbg: ['공고번호가 이상해요'] };
+  for (let i = 0; i < BID_APIS.length; i++) {
+    try { const it = fetchAll_(BID_APIS[i].base + 'getBidPblancListInfoServc' + BID_APIS[i].suffix, { inqryDiv: '2', bidNtceNo: no }, 10, 1);
+      if (it.length) { it.sort((a, b) => String(b.bidNtceOrd).localeCompare(String(a.bidNtceOrd))); specFiles_(it[0]).forEach(f => add(f[0], f[1])); break; } }
+    catch (e) { dbg.push('공고' + i + ': ' + String(e.message).slice(0, 80)); }
+  }
+  for (let i = 0; i < BID_APIS.length; i++) {
+    try { const it = fetchAll_(BID_APIS[i].base + 'getBidPblancListInfoEorderAtchFileInfo' + BID_APIS[i].suffix, { inqryDiv: '2', bidNtceNo: no }, 50, 1);
+      if (it.length) dbg.push('e발주' + i + ' 칸: ' + Object.keys(it[0]).join(','));
+      it.forEach(r => add(r.eorderAtchFileNm || r.atchFileNm || r.fileNm, r.eorderAtchFileUrl || r.atchFileUrl || r.fileUrl || r.eorderDocUrl));
+      if (it.length) break; else dbg.push('e발주' + i + ': 0건');
+    } catch (e) { dbg.push('e발주' + i + ': ' + String(e.message).replace(/serviceKey=[^&\s]+/gi, '***').slice(0, 80)); }
+  }
+  return { files, dbg };
 }
 /** 공고 첨부파일(공고문·제안요청서 등) 이름·주소 — 제안실(friese8807/proposal-room)이 공고문 본문을 읽어 평가항목·요구사항을 채울 때 쓴다 */
 function specFiles_(r) {
