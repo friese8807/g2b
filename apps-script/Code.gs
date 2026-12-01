@@ -348,8 +348,18 @@ function mapNotice_(r) {
     no: String(r.bidNtceNo || '').trim(), ord: String(r.bidNtceOrd || '').trim(), name: r.bidNtceNm || '',
     org: r.ntceInsttNm || '', demand: r.dminsttNm || '', postDt: r.bidNtceDt || '', closeDt: r.bidClseDt || '',
     opengDt: r.opengDt || '', price: Number(r.presmptPrce || r.asignBdgtAmt || 0) || 0, kind: r._kind || 'Servc',
-    urgent: d.urgent, url: d.url, info: d.sections,
+    urgent: d.urgent, url: d.url, info: d.sections, files: specFiles_(r),
   };
+}
+/** 공고 첨부파일(공고문·제안요청서 등) 이름·주소 — 제안실(friese8807/proposal-room)이 공고문 본문을 읽어 평가항목·요구사항을 채울 때 쓴다 */
+function specFiles_(r) {
+  const out = [];
+  for (let i = 1; i <= 10; i++) {
+    const u = String(r['ntceSpecDocUrl' + i] || '').trim(), n = String(r['ntceSpecFileNm' + i] || '').trim();
+    if (u) out.push([n || ('첨부' + i), u]);
+  }
+  if (r.stdNtceDocUrl) out.push(['표준공고서', String(r.stdNtceDocUrl)]);
+  return out;
 }
 
 /** 나라장터 '공고일반' 표처럼 정리한 공고 정보.
