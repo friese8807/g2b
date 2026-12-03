@@ -70,6 +70,7 @@ function handle_(req) {
     if (a === 'widget') return ok_(widget_());
     if (a === 'noticeFiles') return ok_(noticeFiles_(String(req.no || '').trim().toUpperCase()));
     if (a === 'search') return ok_(search_(req.text || '', Number(req.days) || 30, req.kinds || settings_().kinds));
+    if (a === 'preSearch') return ok_(preSearch_(req.text || '', Number(req.days) || 30));
     if (a === 'watch') { addWatch_(req.item); return ok_(snapshot_()); }
     if (a === 'unwatch') { removeWatch_(req.no); return ok_(snapshot_()); }
     if (a === 'watchLead') { setLead_(String(req.no || ''), String(req.lead || '').trim()); return ok_(snapshot_()); }
@@ -315,6 +316,44 @@ function search_(text, days, kinds) {
   }
   const items = Object.keys(map).map(k => map[k]).sort((a, b) => String(b.postDt).localeCompare(String(a.postDt))).slice(0, 150);
   return { items: items, total: items.length, note: items.length ? '' : traceText_() };
+}
+
+/** 사전규격(용역) 검색 — 제안실이 공고 검색 때 함께 보여 준다.
+ *  조달청_나라장터 사전규격정보서비스. 개편(02) 주소와 옛 주소를 차례로 해 보고 되는 쪽을 기억한다. 기간은 7일씩 잘라 부른다 */
+const PRE_APIS = [
+  { base: 'https://apis.data.go.kr/1230000/ao/HrcspSsstndrdInfoService02/', op: 'getPublicPrcureRqstInfoServcPPSSrch02' },
+  { base: 'https://apis.data.go.kr/1230000/ao/HrcspSsstndrdInfoService/', op: 'getPublicPrcureRqstInfoServcPPSSrch' },
+];
+function preSearch_(text, days) {
+  text = String(text || '').trim().slice(0, 60);
+  days = Math.max(1, Math.min(60, days));
+  if (!text) return { items: [], total: 0, note: '' };
+  const now = new Date(), wins = [], map = {}, trace = [];
+  for (let end = +now; end > +now - days * 864e5; end -= 7 * 864e5) wins.push([new Date(Math.max(end - 7 * 864e5, +now - days * 864e5)), new Date(end)]);
+  const fields = ['prdctClsfcNoNm'].concat(/(부|청|원|처|공사|공단|시|군|구|도|센터|연구소|재단|대학교|위원회)$/.test(text) ? ['rlDminsttNm', 'orderInsttNm'] : []);
+  let pref = Number(P.getProperty('preApi') || 0);
+  for (let tryN = 0; tryN < 2; tryN++) {
+    const api = PRE_APIS[pref], list = [];
+    fields.forEach(f => wins.forEach(([b, e]) => list.push({ url: api.base + api.op, params: { numOfRows: 100, pageNo: 1, inqryDiv: '1', inqryBgnDt: fmt_(b), inqryEndDt: fmt_(e), [f]: text } })));
+    let n = 0, errs = 0, lastErr = '';
+    fetchMany_(list).forEach(r => {
+      if (r.err) { errs++; lastErr = r.err; return; }
+      const it = r.body.items, items = Array.isArray(it) ? it : it && it.item ? [].concat(it.item) : [];
+      items.forEach(x => { const m = mapPre_(x); if (m.no) map[m.no] = m; }); n += items.length;
+    });
+    trace.push((pref ? '옛 주소' : '새 주소(02)') + ' ' + list.length + '번 ' + n + '건' + (errs ? ' (오류: ' + lastErr.slice(0, 60) + ')' : ''));
+    if (n > 0 || (!errs && tryN)) { if (n > 0) P.setProperty('preApi', String(pref)); break; }
+    pref = 1 - pref;
+  }
+  const items = Object.keys(map).map(k => map[k]).sort((a, b) => String(b.postDt).localeCompare(String(a.postDt))).slice(0, 100);
+  return { items: items, total: items.length, note: items.length ? '' : '사전규격 조회: ' + trace.join(' · ') };
+}
+function mapPre_(r) {
+  const files = [1, 2, 3, 4, 5].map(i => r['specDocFileUrl' + i]).filter(Boolean);
+  const dt = v => String(v || '').replace(/^(\d{4})-?(\d{2})-?(\d{2})[ T]?(\d{2}):?(\d{2}).*$/, '$1-$2-$3 $4:$5').slice(0, 16);
+  return { pre: true, no: String(r.bfSpecRgstNo || '').trim(), name: String(r.prdctClsfcNoNm || r.bsnsNm || ''), org: String(r.orderInsttNm || ''),
+    demand: String(r.rlDminsttNm || ''), price: Number(r.asignBdgtAmt) || 0, postDt: dt(r.rcptDt || r.rgstDt), closeDt: dt(r.opninRgstClseDt),
+    bidNos: String(r.bidNtceNoList || '').trim(), files: files.length };
 }
 
 /** 입찰공고 API가 받아 주는 기간 길이(일). 조건 없이 1일치 건수를 기준으로, 더 긴 기간이 그 이상을 주면 된다고 본다.
