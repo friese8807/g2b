@@ -620,6 +620,8 @@ function check_(force) {
       if (!bd) { const t = parseTop_(raw.opengCorpInfo); bd = t ? [markCo_({ rank: 1, name: t.name, amount: Number(t.amount) || 0, rate: Number(t.rate) || 0, rmrk: '' }, s)] : []; }
       // 감시 공고에 적어 둔 컨소시엄 대표사는 우리로 본다 (알림 보내기 전에)
       const lw = W.find(w => w.lead && w.no === String(raw.bidNtceNo).trim());
+      const pw = W.find(w => w.no === String(raw.bidNtceNo).trim() && Number(w.price));
+      if (pw) raw._price = Number(pw.price);
       if (lw) bd.forEach(b => { if (coNorm_(b.name).indexOf(coNorm_(lw.lead)) >= 0) { b.mine = true; b.rival = false; b.cons = true; } });
       const hasMine = bd.some(b => b.mine), hasRival = bd.some(b => b.rival);
       // 경쟁사 수첩: 참가업체 전체 순위를 '전적'에 쌓는다 (추가 호출 없음)
@@ -656,12 +658,14 @@ function buildResult_(raw, s, given) {
     name: raw.bidNtceNm || '', org: raw.ntceInsttNm || '', demand: raw.dminsttNm || '', opengDt: raw.opengDt || '',
     status: raw.progrsDivCdNm || '개찰', prtcpt: Number(raw.prtcptCnum || 0), via: raw._via || '',
     top: top ? { name: top.name, amount: Number(top.amount) || 0, rate: Number(top.rate) || 0 } : null, mine: null, bidders: [],
+    price: Number(raw.presmptPrce || raw.asignBdgtAmt || raw._price || 0) || 0,
   };
+  if (!r.price) r.price = noticePrice_(r.no, raw._kind);
   const all = given || (r.status === '개찰완료' ? bidders_(r, s) : []);
   const mine = all.filter(b => b.mine)[0];
   if (mine) r.mine = { rank: mine.rank, amount: mine.amount, rate: mine.rate, name: mine.name, cons: !!mine.cons };
-  r.ours = all.filter(b => b.mine).map(b => ({ name: b.name, rank: b.rank, rate: b.rate, cons: !!b.cons }));
-  r.rivals = all.filter(b => b.rival).map(b => ({ name: b.name, rank: b.rank, rate: b.rate }));
+  r.ours = all.filter(b => b.mine).map(b => ({ name: b.name, rank: b.rank, amount: b.amount, rate: b.rate, cons: !!b.cons }));
+  r.rivals = all.filter(b => b.rival).map(b => ({ name: b.name, rank: b.rank, amount: b.amount, rate: b.rate }));
   // 상위 10곳 + 그 밖의 우리·동종업체
   r.bidders = all.slice(0, 10).concat(all.slice(10).filter(b => b.mine || b.rival));
   return r;
@@ -720,7 +724,7 @@ function detail_(key, no, ord) {
 function notify_(r, s) {
   const sent = { mail: false, tg: false, tgErr: '' };
   const subject = '[' + r.status + '] ' + r.name
-    + (r.top ? ' — 1순위 ' + r.top.name + ' (' + rate_(r.top.rate) + ')' : '')
+    + (r.top ? ' — 1순위 ' + r.top.name + (r.top.rate ? ' (' + rate_(r.top.rate) + ')' : '') : '')
     + (r.mine ? ' / 우리 ' + (r.mine.rank || '-') + '위' : '')
     + (!r.mine && (r.rivals || []).length ? ' / 동종 ' + r.rivals[0].name.replace(/\(주\)|주식회사/g, '').trim() + ' ' + (r.rivals[0].rank || '-') + '위' : '');
   const lines = [
@@ -728,10 +732,13 @@ function notify_(r, s) {
     '기관: ' + r.org + (r.demand && r.demand !== r.org ? ' / ' + r.demand : ''),
     '개찰: ' + r.opengDt + ' · 참가 ' + r.prtcpt + '개사',
   ];
-  if (r.top) lines.push('1순위: ' + r.top.name + ' ' + won_(r.top.amount) + ' (' + rate_(r.top.rate) + ')');
-  if ((r.ours || []).length) lines.push('우리 회사: ' + r.ours.map(b => b.name + ' ' + (b.rank || '순위없음') + '위 (' + rate_(b.rate) + ')').join(' · '));
-  else if (r.mine) lines.push('우리 회사: ' + (r.mine.rank || '순위없음') + '위 ' + won_(r.mine.amount) + ' (' + rate_(r.mine.rate) + ')');
-  if ((r.rivals || []).length) lines.push('동종업체: ' + r.rivals.map(b => b.name + ' ' + (b.rank || '순위없음') + '위 (' + rate_(b.rate) + ')').join(' · '));
+  if (r.price) lines.push('사업금액: ' + won_(r.price) + ' (' + eok_(r.price) + ')');
+  const noAmt = !(r.bidders || []).some(b => b.amount) && !(r.top && r.top.amount);
+  if (noAmt && r.status === '개찰완료') lines.push('투찰금액: 나라장터에 아직 공개되지 않았어요');
+  if (r.top) lines.push('1순위: ' + r.top.name + amt_(r.top));
+  if ((r.ours || []).length) lines.push('우리 회사: ' + r.ours.map(b => b.name + ' ' + (b.rank || '순위없음') + '위' + amt_(b)).join(' · '));
+  else if (r.mine) lines.push('우리 회사: ' + (r.mine.rank || '순위없음') + '위' + amt_(r.mine));
+  if ((r.rivals || []).length) lines.push('동종업체: ' + r.rivals.map(b => b.name + ' ' + (b.rank || '순위없음') + '위' + amt_(b)).join(' · '));
 
   if (s.mail) {
     const table = r.bidders.length ? '<table cellpadding="5" style="border-collapse:collapse;font-size:13px">'
@@ -749,12 +756,13 @@ function notify_(r, s) {
   }
   if (s.telegram) {
     sent.tg = tg_(subject + '\n\n' + lines.join('\n') + (r.bidders.length ? '\n\n' + r.bidders.slice(0, 5).map(b =>
-      (b.rank || '-') + '. ' + b.name + ' ' + rate_(b.rate) + (b.mine ? ' ◀ 우리' : b.rival ? ' ◀ 동종' : '')).join('\n') : '') + '\n\n' + APP_URL);
+      (b.rank || '-') + '. ' + b.name + amt_(b) + (b.mine ? ' ◀ 우리' : b.rival ? ' ◀ 동종' : '')).join('\n') : '') + '\n\n' + APP_URL);
     if (!sent.tg) sent.tgErr = P.getProperty('TG_TOKEN') ? '봇에게 먼저 말을 걸고 testTelegram 을 실행해 보세요' : 'TG_TOKEN 이 없어요';
   }
   if (pushCount_()) {   // 휴대폰 알림: 켜 둔 휴대폰 모두에
     const res = pushTo_(() => true, ('[' + r.status + '] ' + r.name).slice(0, 60),
-      [r.top ? '1순위 ' + r.top.name + ' (' + rate_(r.top.rate) + ')' : '', r.mine ? '우리 ' + (r.mine.rank || '-') + '위' : '',
+      [r.top ? '1순위 ' + r.top.name + (r.top.amount ? ' ' + eok_(r.top.amount) : '') : '', r.mine ? '우리 ' + (r.mine.rank || '-') + '위' + (r.mine.amount ? ' ' + eok_(r.mine.amount) : '') : '',
+       r.price && !(r.top && r.top.amount) ? '사업 ' + eok_(r.price) : '',
        !r.mine && (r.rivals || []).length ? '동종 ' + r.rivals[0].name.replace(/\(주\)|주식회사/g, '').trim() + ' ' + (r.rivals[0].rank || '-') + '위' : '',
        '참가 ' + r.prtcpt + '개사'].filter(Boolean).join(' · '));
     sent.push = res.some(x => /^20[01]/.test(x));
@@ -1191,6 +1199,18 @@ function fmt_(d) { return Utilities.formatDate(d, TZ, 'yyyyMMddHHmm'); }
 function day_() { return Utilities.formatDate(new Date(), TZ, 'yyyyMMdd'); }
 function now_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'); }
 function won_(v) { const n = Number(v); return n ? n.toLocaleString('ko-KR') + '원' : '-'; }
+/** 금액·투찰률 꼬리: 값이 있을 때만 ' 123,000,000원 (87.7%)' */
+function amt_(b) { return (b.amount ? ' ' + won_(b.amount) : '') + (b.rate ? ' (' + rate_(b.rate) + ')' : ''); }
+/** 12.3억 · 8,500만 */
+function eok_(v) { const n = Number(v) || 0; return n >= 1e8 ? (Math.round(n / 1e6) / 100).toLocaleString('ko-KR') + '억' : Math.round(n / 1e4).toLocaleString('ko-KR') + '만'; }
+/** 공고의 추정가격(없으면 배정예산). 개찰결과에 금액이 없을 때만 한 번 조회 */
+function noticePrice_(no, kind) {
+  try {
+    const n = notice_(no, kind), rows = [].concat.apply([], (n.info || []).map(x => x.rows || []));
+    const row = rows.filter(x => x[0] === '추정가격')[0] || rows.filter(x => x[0] === '배정예산')[0];
+    return row ? Number(String(row[1]).replace(/\D/g, '')) || 0 : 0;
+  } catch (e) { console.warn('사업금액 조회 실패: ' + e); return 0; }
+}
 function rate_(v) { const n = Number(v); return n ? n.toFixed(3).replace(/0+$/, '').replace(/\.$/, '') + '%' : '-'; }
 function esc_(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
