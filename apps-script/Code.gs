@@ -741,7 +741,7 @@ function notify_(r, s) {
   if ((r.rivals || []).length) lines.push('동종업체: ' + r.rivals.map(b => b.name + ' ' + (b.rank || '순위없음') + '위' + amt_(b)).join(' · '));
 
   if (s.mail) {
-    const table = r.bidders.length ? '<table cellpadding="5" style="border-collapse:collapse;font-size:13px">'
+    const table = r.bidders.length && !noAmt ? '<table cellpadding="5" style="border-collapse:collapse;font-size:13px">'
       + '<tr style="background:#e9f2fa"><th>순위</th><th align="left">업체</th><th align="right">투찰금액</th><th align="right">투찰률</th></tr>'
       + r.bidders.map(b => '<tr style="border-top:1px solid #ddd' + (b.mine ? ';background:#fff4c2;font-weight:bold' : b.rival ? ';background:#e1eefb' : '') + '"><td>' + (b.rank || '-') + '</td><td>'
         + esc_(b.name) + (b.rmrk && b.rmrk !== '정상' ? ' <small>(' + esc_(b.rmrk) + ')</small>' : '') + '</td><td align="right">' + won_(b.amount) + '</td><td align="right">' + rate_(b.rate) + '</td></tr>').join('')

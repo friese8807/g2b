@@ -637,7 +637,7 @@ const AppKit = (() => {
 })();
 </script>
 <script>
-const BUILD = '1796284529';            // version.txt 와 같은 숫자 — bump_version.py 가 함께 바꾼다
+const BUILD = '1796425154';            // version.txt 와 같은 숫자 — bump_version.py 가 함께 바꾼다
 AppKit.fixViewport();
 AppKit.autoUpdate(BUILD);
 AppKit.showErrors(BUILD);
@@ -1084,7 +1084,8 @@ async function openDetail(key) {
     box.innerHTML = `<div class="dt"><div class="tags" style="display:flex;gap:5px"><span class="tag ${statusCls(r.status)}">${esc(r.status)}</span><span class="tag">${esc(r.via || '')}</span></div>
       <h2>${nm(r.name)}</h2><div class="org">${esc(r.org)}${r.demand && r.demand !== r.org ? ' · ' + esc(r.demand) : ''}</div>
       <dl class="facts"><dt>공고번호</dt><dd>${esc(r.no)}-${esc(r.ord || '000')}</dd><dt>개찰일시</dt><dd>${esc(r.opengDt)}</dd><dt>참가업체</dt><dd>${r.prtcpt || 0}개</dd>
-        ${r.top ? `<dt>1순위</dt><dd>${esc(r.top.name)}</dd><dt>1순위 금액</dt><dd class="num">${wonFull(r.top.amount)} (${rate(r.top.rate)})</dd>` : ''}
+        ${r.price ? `<dt>사업금액</dt><dd class="num">${wonFull(r.price)}</dd>` : ''}
+        ${r.top ? `<dt>1순위</dt><dd>${esc(r.top.name)}</dd><dt>1순위 금액</dt><dd class="num">${r.top.amount || r.top.rate ? wonFull(r.top.amount) + ' (' + rate(r.top.rate) + ')' : '아직 공개 안 됨'}</dd>` : ''}
         ${r.mine ? `<dt>우리 회사</dt><dd style="color:var(--mine-ink)">${(r.ours || []).length ? r.ours.map(b => esc(coShort(b.name)) + ' ' + (b.rank || '-') + '위' + (b.cons ? ' (우리 컨소시엄 대표사)' : '')).join(' · ') : (r.mine.rank || '-') + '위 · ' + rate(r.mine.rate)}</dd>` : ''}
         ${(r.rivals || []).length ? `<dt>동종업체</dt><dd style="color:var(--p-blue-ink)">${r.rivals.map(b => esc(coShort(b.name)) + ' ' + (b.rank || '-') + '위').join(' · ')}</dd>` : ''}</dl>
       ${loading ? '<div class="ak-empty">업체별 순위를 불러오는 중…</div>' : bd.length ? `<table class="bd"><tr><th>순위</th><th>업체</th><th class="r">투찰금액</th><th class="r">투찰률</th></tr>
