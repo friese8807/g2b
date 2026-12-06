@@ -654,7 +654,7 @@ const AppKit = (() => {
 })();
 </script>
 <script>
-const BUILD = '1796569361';            // version.txt 와 같은 숫자 — bump_version.py 가 함께 바꾼다
+const BUILD = '1796576470';            // version.txt 와 같은 숫자 — bump_version.py 가 함께 바꾼다
 AppKit.fixViewport();
 AppKit.autoUpdate(BUILD);
 AppKit.showErrors(BUILD);
@@ -793,6 +793,9 @@ async function demoApi(action, p) {
   const d = S.d || DEMO;
   if (action === 'load') return DEMO;
   if (action === 'rivalLoad') return demoRivals();
+  if (action === 'corpIndustry') return { bizno: p.bizno, name: '(주)예시정보', at: '', items: [
+    { cd: '1468', nm: '소프트웨어사업자(컴퓨터관련서비스사업)', reg: '2009-03-02', exp: '', main: true }, { cd: '1169', nm: '학술연구용역', reg: '2012-05-10', exp: '' },
+    { cd: '0036', nm: '정보통신공사업', reg: '2015-07-21', exp: '' }, { cd: '5035', nm: '해양관측업', reg: '2019-01-15', exp: '' }], note: '' };
   if (action === 'search') {
     const q = (p.text || '').replace(/\s/g, '').toLowerCase();
     return { items: DEMO.notices.filter(n => !q || (n.name + n.org + n.demand).replace(/\s/g, '').toLowerCase().includes(q)), total: DEMO.notices.length };
@@ -1039,6 +1042,19 @@ const histHtml = o => o.sanctions.length < (o.active ? 2 : 1) ? '' : `<div class
   const on = x.end >= S.dfound.today;
   return `<div class="hi ${on ? 'on' : ''}" data-corp="${o.bizno}"><i></i><div class="tx"><b>${esc(reasonShort(x))}</b><small class="num">${ymd(x.start)} ~ ${ymd(x.end)}${+x.days ? ' · ' + esc(x.days) + '일' : ''}</small><small>${esc(x.instt || '')}</small></div><span class="tag ${on ? 't-stop' : ''}">${on ? '진행 중' : '끝남'}</span></div>`; }).join('') + '</div>';
 const ymd = d => String(d || '').slice(2).replace(/-/g, '.');
+/* 등록 업종: 나라장터에 입찰참가자격으로 등록한 업종 (정보통신공사업 0036 등) */
+const IND_KEY = { '0036': '정보통신공사업', '1468': '소프트웨어사업자', '1169': '학술연구용역', '5035': '해양관측업' };
+async function openIndustry(bizno) {
+  const box = document.getElementById('sheetBody');
+  box.innerHTML = '<div class="ak-empty">나라장터에서 등록 업종을 받아 오는 중이에요…</div>'; sheet.open();
+  let r; try { r = await api('corpIndustry', { bizno }); } catch (e) { box.innerHTML = `<div class="ak-empty">${esc(e.message || '받아 오지 못했어요')}</div>`; return; }
+  const has = cd => r.items.some(x => x.cd === cd);
+  box.innerHTML = `<div class="dt"><h2>${nm(r.name || '업체')} · 등록 업종</h2><div class="org">사업자번호 ${bizFmt(r.bizno)} · ${r.items.length}개</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0">${Object.entries(IND_KEY).map(([cd, n]) => `<span class="tag ${has(cd) ? 't-go' : ''}">${has(cd) ? '✓' : '✕'} ${n}(${cd})</span>`).join(' ')}</div>
+    ${r.items.length ? `<div class="clist">${r.items.map(x => `<div class="crow"><div class="nm"><b>${esc(x.nm || '-')}${x.main ? ' <span class="tag t-blue">대표</span>' : ''}</b><small class="num">업종코드 ${esc(x.cd || '-')}${x.reg ? ' · 등록 ' + esc(x.reg) : ''}${x.exp ? ' · 유효 ~' + esc(x.exp) : ''}</small></div></div>`).join('')}</div>`
+      : `<div class="ak-empty">${esc(r.note || '등록된 업종을 받지 못했어요')}</div>`}
+    <p class="note" style="text-align:center">조달청 나라장터 업체 업종정보(공공데이터) 기준이에요. 입찰 전에는 나라장터에서 한 번 더 확인하세요.</p></div>`;
+}
 function debarList() {
   const F = S.dfound;
   if (F === 'busy') return '<div class="ak-empty">사업자번호를 찾고 제재 이력을 확인하는 중이에요…<br><small>처음 한 번은 1분쯤 걸릴 수 있어요</small></div>';
@@ -1058,6 +1074,7 @@ function debarList() {
     ${x ? `<div class="pills"><span>${esc(reasonShort(x))}</span><span>${esc((x.instt || '').split(' ').pop())}</span><span class="num">${o.active ? '~' + ymd(x.end) : ymd(x.end) + ' 끝'}</span></div>
       <div class="more">눌러서 자세히 ›</div>` : '<div class="sm" style="margin:8px 0 12px">나라장터에 등록된 부정당제재 기록이 없어요</div>'}</div>
     ${histHtml(o)}
+    <button class="btn ghost" data-ind="${o.bizno}" type="button" style="width:100%;margin:10px 0 4px">등록 업종 보기 <small style="font-weight:600;opacity:.7">입찰참가자격</small></button>
     ${rest.length ? `<div class="sec">${rest.every(r => r.match === 'similar') ? '혹시 이 업체인가요?' : '비슷한 이름'} <span class="n">${rest.length}곳</span></div><div class="clist">` + rest.map(r => { const [cls, lab] = debarState(r);
       return `<div class="crow" data-corp="${r.bizno}"><div class="nm"><b>${nm(r.name)}</b><small class="num">${bizFmt(r.bizno)}${r.ceo ? ' · ' + esc(r.ceo) : ''}</small></div><span class="tag ${cls}">${lab}</span></div>`; }).join('') + '</div>' : ''}`;
 }
@@ -1440,6 +1457,7 @@ document.addEventListener('click', async e => {
     await mutate('watch', { item }, '감시에 넣었어요. 개찰결과가 올라오면 알려 드릴게요'); return after();
   }
   const md = t.closest('[data-mode]'); if (md) { if (S.q.mode !== md.dataset.mode) { S.q.mode = md.dataset.mode; LS.set('q', S.q); tabs.go('search', 0); } return; }
+  const ind = t.closest('[data-ind]'); if (ind) return openIndustry(ind.dataset.ind);
   const cp = t.closest('[data-corp]'); if (cp) return openCorp(cp.dataset.corp);
   const nt = t.closest('[data-notice]'); if (nt) return openNotice(nt.dataset.notice);
   const dy = t.closest('[data-days]'); if (dy) { S.q.days = +dy.dataset.days; LS.set('q', S.q); return S.q.text || S.found ? doSearch() : tabs.go('search', 0); }
