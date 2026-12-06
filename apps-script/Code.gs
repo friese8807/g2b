@@ -39,6 +39,33 @@ const KIND_NM = { Servc: '용역', Thng: '물품', Cnstwk: '공사', Frgcpt: '�
 
 // ════════════════════════ 앱 요청 처리 ════════════════════════
 
+/* 속도(2026-12, 올포오션과 같은 방법): Utilities.formatDate 는 부를 때마다 구글 서버를 거쳐 느리다(목록 수백 줄이면 수십 초).
+   1990년 이후 한국 시각은 늘 UTC+9 라 계산으로 바로 만들고, 그 전(시트의 '시각만' 칸 = 1899-12-30)이나 처음 보는 형식은 Utilities 로 하고 결과를 기억한다 */
+var kstF0_ = {};
+function kstFmt_(d, f) {
+  var t = (d instanceof Date ? d : new Date(d)).getTime();
+  if (t > 6.3e11) {
+    var z = new Date(t + 324e5), x = z.toISOString(), Y = x.slice(0, 4), M = x.slice(5, 7), D = x.slice(8, 10), h = x.slice(11, 13), m = x.slice(14, 16), s = x.slice(17, 19);
+    switch (f) {
+      case 'yyyy-MM-dd': return Y + '-' + M + '-' + D;
+      case 'yyyyMMdd': return Y + M + D;
+      case 'yyyyMMddHHmm': return Y + M + D + h + m;
+      case 'yyyy-MM-dd HH:mm': return Y + '-' + M + '-' + D + ' ' + h + ':' + m;
+      case 'yyyy-MM-dd HH:mm:ss': return Y + '-' + M + '-' + D + ' ' + h + ':' + m + ':' + s;
+      case "yyyy-MM-dd'T'HH:mm": return Y + '-' + M + '-' + D + 'T' + h + ':' + m;
+      case "yyyy-MM-dd'T'HH:mm:ss": return Y + '-' + M + '-' + D + 'T' + h + ':' + m + ':' + s;
+      case 'MM/dd HH:mm': return M + '/' + D + ' ' + h + ':' + m;
+      case 'MM-dd HH:mm': return M + '-' + D + ' ' + h + ':' + m;
+      case 'HH:mm': return h + ':' + m;
+      case 'HH:mm:ss': return h + ':' + m + ':' + s;
+      case 'H': return String(+h);
+      case 'u': return String(z.getUTCDay() || 7);
+    }
+  }
+  var k = f + '|' + t;
+  return kstF0_[k] || (kstF0_[k] = Utilities.formatDate(new Date(t), 'Asia/Seoul', f));
+}
+
 function doPost(e) {
   let req = {};
   try { req = JSON.parse(e.postData.contents || '{}'); } catch (x) {}
@@ -227,8 +254,8 @@ function consortMark_(r, hit) {
 function consortFix_(onlyNo) {
   const s = settings_(), sh = sheet_('결과'), rs = rows_(sh), leads = {};
   watches_().forEach(w => { if (w.lead) leads[w.no] = coNorm_(w.lead); });
-  const from = Utilities.formatDate(new Date(Date.now() - 90 * 864e5), TZ, 'yyyy-MM-dd');
-  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  const from = kstFmt_(new Date(Date.now() - 90 * 864e5), 'yyyy-MM-dd');
+  const today = kstFmt_(new Date(), 'yyyy-MM-dd');
   let calls = 0;
   rs.forEach((row, i) => {
     let r; try { r = JSON.parse(row[9]); } catch (e) { return; }
@@ -643,7 +670,7 @@ function check_(force) {
       P.setProperty('lastSweep', String(now.getTime()));
     }
     P.setProperty('lastRun', String(now.getTime()));
-    P.setProperty('lastRunText', Utilities.formatDate(now, TZ, 'yyyy-MM-dd HH:mm'));
+    P.setProperty('lastRunText', kstFmt_(now, 'yyyy-MM-dd HH:mm'));
 
     // 3) 처음 보는 결과만. 감시 공고가 아니면 참가업체 목록을 받아 우리 회사·동종업체가 있을 때만 알린다
     const seen = {};
@@ -692,7 +719,7 @@ function check_(force) {
     P.deleteProperty('lastErrText');
   } catch (e) {
     console.error(e);
-    P.setProperty('lastErrText', Utilities.formatDate(new Date(), TZ, 'MM/dd HH:mm') + ' ' + plain_(e));
+    P.setProperty('lastErrText', kstFmt_(new Date(), 'MM/dd HH:mm') + ' ' + plain_(e));
     reportError_(e);
     if (force) throw e;
   } finally {
@@ -705,7 +732,7 @@ function check_(force) {
 function buildResult_(raw, s, given) {
   const top = parseTop_(raw.opengCorpInfo);
   const r = {
-    key: keyOf_(raw), at: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'),
+    key: keyOf_(raw), at: kstFmt_(new Date(), 'yyyy-MM-dd HH:mm'),
     no: String(raw.bidNtceNo).trim(), ord: raw.bidNtceOrd || '', cls: raw.bidClsfcNo || '', rbid: raw.rbidNo || '',
     name: raw.bidNtceNm || '', org: raw.ntceInsttNm || '', demand: raw.dminsttNm || '', opengDt: raw.opengDt || '',
     status: raw.progrsDivCdNm || '개찰', prtcpt: Number(raw.prtcptCnum || 0), via: raw._via || '',
@@ -885,8 +912,8 @@ function reportError_(e) {
 // ════════════════════════ 위젯 ════════════════════════
 
 function widget_() {
-  const R = results_(20), W = watches_(), today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
-  const next = W.filter(w => w.status === '대기' && w.opengDt && String(w.opengDt) >= Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'))
+  const R = results_(20), W = watches_(), today = kstFmt_(new Date(), 'yyyy-MM-dd');
+  const next = W.filter(w => w.status === '대기' && w.opengDt && String(w.opengDt) >= kstFmt_(new Date(), 'yyyy-MM-dd HH:mm'))
     .sort((a, b) => String(a.opengDt).localeCompare(String(b.opengDt)))[0];
   return {
     unread: R.filter(r => !r.read).length,
@@ -955,7 +982,7 @@ function debar_(text) {
   // 지난 제재까지: 이력 시트에서 같은 사업자번호를 붙인다
   let hist = []; try { hist = history_(); } catch (e) {}
   list.forEach(o => hist.forEach(h => { if (h.bizno === o.bizno) { o.sanctions.push(h); if (!o.name) o.name = h.corpNm; } }));
-  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  const today = kstFmt_(new Date(), 'yyyy-MM-dd');
   list.forEach(o => {
     const seen = {};
     o.sanctions = o.sanctions.filter(x => { const k = [x.start, x.end, x.instt, x.doc].join('|'); if (seen[k]) return false; seen[k] = 1; return true; })
@@ -1026,7 +1053,7 @@ function coDictAdd_(pairs) {
   const sh = coSheet_(), n = sh.getLastRow();
   const have = {};
   if (n > 1) sh.getRange(2, 1, n - 1, 1).getValues().forEach(r => have[String(r[0]).replace(/\D/g, '').padStart(10, '0')] = 1);
-  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), add = [];
+  const today = kstFmt_(new Date(), 'yyyy-MM-dd'), add = [];
   pairs.forEach(([b, nm]) => { b = String(b || '').replace(/\D/g, ''); if (b.length !== 10 || !nm || have[b]) return; have[b] = 1; add.push([b, String(nm).trim(), today]); });
   if (!add.length) return 0;
   const rg = sh.getRange(n + 1, 1, add.length, 3);
@@ -1075,7 +1102,7 @@ function history_(force) {
   let sh = ss.getSheetByName('제재이력');
   if (!sh) { sh = ss.insertSheet('제재이력'); sh.appendRow(HIST_COLS); }
   // 시트가 '2025-12-17'을 날짜로, 사업자번호를 숫자로 바꿔 버리므로 읽을 때 글자로 되돌린다
-  const cell = v => v instanceof Date ? Utilities.formatDate(v, TZ, 'yyyy-MM-dd') : String(v == null ? '' : v);
+  const cell = v => v instanceof Date ? kstFmt_(v, 'yyyy-MM-dd') : String(v == null ? '' : v);
   const old = rows_(sh).map(r => { const o = {}; HIST_COLS.forEach((k, i) => o[k] = cell(r[i])); o.bizno = o.bizno.replace(/\D/g, '').padStart(10, '0'); return o; });
   const age = Date.now() - Number(P.getProperty('histAt') || 0);
   let list = old;
@@ -1249,12 +1276,12 @@ function parseTop_(s) {
 }
 function activeNow_(d, s) {
   if (s.weekends) return true;
-  const dow = Number(Utilities.formatDate(d, TZ, 'u')), h = Number(Utilities.formatDate(d, TZ, 'H'));
+  const dow = Number(kstFmt_(d, 'u')), h = Number(kstFmt_(d, 'H'));
   return dow <= 5 && h >= s.startHour && h < s.endHour;
 }
-function fmt_(d) { return Utilities.formatDate(d, TZ, 'yyyyMMddHHmm'); }
-function day_() { return Utilities.formatDate(new Date(), TZ, 'yyyyMMdd'); }
-function now_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'); }
+function fmt_(d) { return kstFmt_(d, 'yyyyMMddHHmm'); }
+function day_() { return kstFmt_(new Date(), 'yyyyMMdd'); }
+function now_() { return kstFmt_(new Date(), 'yyyy-MM-dd HH:mm'); }
 function won_(v) { const n = Number(v); return n ? n.toLocaleString('ko-KR') + '원' : '-'; }
 /** 금액·투찰률 꼬리: 값이 있을 때만 ' 123,000,000원 (87.7%)' */
 function amt_(b) { return (b.amount ? ' ' + won_(b.amount) : '') + (b.rate ? ' (' + rate_(b.rate) + ')' : ''); }
@@ -1405,8 +1432,8 @@ function rivalSeed_() {
 /** 앱이 부르는 자료: 최근 1년 전적 + 채우기 진행 + 목록 */
 function rivalLoad_() {
   try { rivalSeed_(); } catch (e) { console.warn('결과 옮기기 실패: ' + e); }
-  const s = settings_(), today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
-  const cut = Utilities.formatDate(new Date(Date.now() - 366 * 864e5), TZ, 'yyyy-MM-dd');
+  const s = settings_(), today = kstFmt_(new Date(), 'yyyy-MM-dd');
+  const cut = kstFmt_(new Date(Date.now() - 366 * 864e5), 'yyyy-MM-dd');
   const bids = [], cons = {};
   // 컨소시엄 대표사로 들어간 개찰: 그 대표사를 '우리'로 센다 (감시 공고의 대표사, 계약정보로 확인한 결과)
   try { watches_().forEach(w => { if (w.lead) cons[w.no] = w.lead; }); } catch (e) {}
@@ -1422,7 +1449,7 @@ function rivalLoad_() {
   const done = Math.max(0, Number(P.getProperty('rfDays') || 1) - 1);
   return {
     bids: bids, today: today,
-    fill: { from: Utilities.formatDate(new Date(Date.now() - done * 864e5), TZ, 'yyyy-MM-dd'), to: today, pct: Math.min(100, Math.round(done / 365 * 100)),
+    fill: { from: kstFmt_(new Date(Date.now() - done * 864e5), 'yyyy-MM-dd'), to: today, pct: Math.min(100, Math.round(done / 365 * 100)),
       bids: bids.length, at: P.getProperty('rfAt') || '',
       note: done >= 365 ? '지난 1년치를 다 채웠어요. 새 개찰은 개찰알림이 받을 때마다 더해져요.'
         : (P.getProperty('rfErr') ? '마지막 채우기 오류: ' + P.getProperty('rfErr') : '지난 1년치를 평일 새벽과 주말에 조금씩 채우고 있어요(개찰알림 호출 한도를 남겨 두려고요). 새 개찰은 바로 더해져요.') },
@@ -1465,8 +1492,8 @@ function rivalFillNow() { rivalFill_(true); console.log(JSON.stringify(rivalLoad
 
 function rivalFill_(force) {
   const t0 = Date.now(), now = new Date(), s0 = settings_();
-  const rest = !activeNow_(now, s0) && Number(Utilities.formatDate(now, TZ, 'u')) >= 6;   // 주말(감시 쉬는 날)
-  if (!force && !rest && Number(Utilities.formatDate(now, TZ, 'H')) >= 7) return;
+  const rest = !activeNow_(now, s0) && Number(kstFmt_(now, 'u')) >= 6;   // 주말(감시 쉬는 날)
+  if (!force && !rest && Number(kstFmt_(now, 'H')) >= 7) return;
   let cur = Number(P.getProperty('rfDays') || 1);
   if (cur > 365) return;
   const lock = LockService.getScriptLock();
@@ -1479,7 +1506,7 @@ function rivalFill_(force) {
     const roomy = () => own || Number(P.getProperty('calls|' + day_()) || 0) < 900;   // 개찰알림 몫을 남긴다
     // 한 번에 1분 남짓만 (하루치를 시작했으면 끝까지)
     while (cur <= 365 && Date.now() - t0 < 60e3 && used < cap && roomy()) {
-      const ymd = Utilities.formatDate(new Date(now - cur * 864e5), TZ, 'yyyyMMdd');
+      const ymd = kstFmt_(new Date(now - cur * 864e5), 'yyyyMMdd');
       const res = rivalDay_(ymd, s, have);
       rivalAppend_(res.rows, have);
       used += res.calls; cur++;
@@ -1490,7 +1517,7 @@ function rivalFill_(force) {
     P.deleteProperty('rfErr');
   } catch (e) {
     console.error(e);
-    P.setProperty('rfErr', Utilities.formatDate(new Date(), TZ, 'MM/dd HH:mm') + ' ' + plain_(e));
+    P.setProperty('rfErr', kstFmt_(new Date(), 'MM/dd HH:mm') + ' ' + plain_(e));
   } finally {
     lock.releaseLock();
   }
@@ -1535,7 +1562,7 @@ function pushSave_(l) { PropertiesService.getScriptProperties().setProperty('PUS
 function pushSub_(ep, who, name) {
   if (!/^https:\/\/[^\s]{10,900}$/.test(ep)) throw new Error('알림 주소가 올바르지 않아요');
   const l = pushList_().filter(function (x) { return x.endpoint !== ep; });
-  l.push({ endpoint: ep, who: String(who || ''), name: String(name || '').slice(0, 20), at: Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm') });
+  l.push({ endpoint: ep, who: String(who || ''), name: String(name || '').slice(0, 20), at: kstFmt_(new Date(), 'yyyy-MM-dd HH:mm') });
   pushSave_(l);
 }
 function pushOff_(ep) { pushSave_(pushList_().filter(function (x) { return x.endpoint !== ep; })); }
@@ -1560,7 +1587,7 @@ function pushTo_(match, title, body) {
       const res = UrlFetchApp.fetch(t.endpoint, { method: 'post', payload: '', muteHttpExceptions: true,
         headers: { TTL: '86400', Urgency: 'high', Authorization: 'vapid t=' + jwt_(v, t.endpoint.match(/^https:\/\/[^\/]+/)[0]) + ', k=' + v.pub } });
       const code = res.getResponseCode(), txt = code + ' ' + String(res.getContentText() || '').slice(0, 120);
-      out.push(txt); t.last = Utilities.formatDate(new Date(), 'Asia/Seoul', 'MM-dd HH:mm') + ' ' + txt;
+      out.push(txt); t.last = kstFmt_(new Date(), 'MM-dd HH:mm') + ' ' + txt;
       if (code === 404 || code === 410) gone[t.endpoint] = 1;
     });
     pushSave_(all.filter(function (x) { return !gone[x.endpoint]; }));
