@@ -327,6 +327,17 @@ table.bd td.nm{word-break:keep-all;overflow-wrap:break-word}
 table.bd tr[data-rvco]{cursor:pointer}
 .bcl>*{min-width:0}.tug,.tug .last{min-width:0;overflow:hidden}
 .tag.t-mine{background:var(--mine);color:var(--mine-ink)}.tag.t-dash{background:none;border:1px dashed var(--line);color:var(--muted)}
+/* 관심 없음 */
+.dm{margin-top:14px;background:var(--box);border-radius:14px;padding:14px}
+.dm h3{margin:0 0 4px;font-size:15px}
+.dm .why{display:grid;gap:8px;margin:10px 0 4px}
+.dm .why button{all:unset;cursor:pointer;display:block;background:var(--solid);border:1px solid var(--line);border-radius:12px;padding:11px 12px;font-size:14px;font-weight:700;color:var(--ink)}
+.dm .why button small{display:block;font-weight:500;font-size:12px;color:var(--muted);margin-top:2px;word-break:keep-all}
+.dm .why button.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.dm .chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
+.dm .chip.warn:not(.on){border-style:dashed}
+.dm .chip small{font-size:10.5px;opacity:.75;font-weight:600}
+.dm .lbl{margin:12px 0 0;font-size:12.5px;font-weight:700;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -637,7 +648,7 @@ const AppKit = (() => {
 })();
 </script>
 <script>
-const BUILD = '1796425154';            // version.txt 와 같은 숫자 — bump_version.py 가 함께 바꾼다
+const BUILD = '1796517858';            // version.txt 와 같은 숫자 — bump_version.py 가 함께 바꾼다
 AppKit.fixViewport();
 AppKit.autoUpdate(BUILD);
 AppKit.showErrors(BUILD);
@@ -694,7 +705,7 @@ const DEMO = (() => {
     { no: 'R26BK01253990', ord: '000', name: '지하시설물 통합정보 GIS 정확도 개선 사업', org: '경기도 용인시', demand: '용인시 도로정책과', postDt: AppKit.addDays(t, -1) + ' 11:00', closeDt: AppKit.addDays(t, 10) + ' 10:00', opengDt: AppKit.addDays(t, 10) + ' 11:00', price: 386000000, kind: 'Servc' },
   ];
   return {
-    settings: { interval: 1, startHour: 8, endHour: 20, weekends: false, kinds: ['Servc'], keywords: [], institutions: [], exclude: [], myCompanies: ['올포랜드', '엘티메트릭'], rivals: ['UST21', '유에스티21', '해양정보기술', '그린블루', '지오스토리', '파이텍'],
+    settings: { interval: 1, startHour: 8, endHour: 20, weekends: false, kinds: ['Servc'], keywords: [], institutions: [], exclude: [], excludeOrgs: [], myCompanies: ['올포랜드', '엘티메트릭'], rivals: ['UST21', '유에스티21', '해양정보기술', '그린블루', '지오스토리', '파이텍'],
       myName: '올포랜드', myBizno: '', mail: true, email: '', telegram: true, tgReady: false, widget: true },
     watches: [Object.assign({}, notices[0], { status: '대기' }), Object.assign({}, notices[1], { status: '대기' }),
       { no: 'R26BK01234567', ord: '000', name: '2026년 해양공간 통합정보시스템 고도화 사업', org: '해양수산부', demand: '해양수산부 해양공간정책과', opengDt: t + ' 11:00', price: 1445000000, kind: 'Servc', status: '개찰완료' }],
@@ -785,6 +796,14 @@ async function demoApi(action, p) {
   if (action === 'watchLead') { const w = d.watches.find(x => x.no === p.no); if (w) w.lead = p.lead; return d; }
   if (action === 'saveSettings') { d.settings = Object.assign(d.settings, p.settings); return d; }
   if (action === 'read') { d.results.forEach(r => r.read = true); return d; }
+  if (action === 'dismiss') {
+    const st = d.settings, low = x => String(x || '').replace(/\s/g, '').toLowerCase();
+    if (p.reason === 'field') st.exclude = [...new Set([...(st.exclude || []), ...p.words])];
+    if (p.reason === 'org') st.excludeOrgs = [...new Set([...(st.excludeOrgs || []), p.org])];
+    const hit = r => r.key === p.key || (p.reason !== 'one' && r.via === '동종업체 참여' && ((st.exclude || []).some(w => low(r.name).includes(low(w))) || (st.excludeOrgs || []).some(o => low(r.org + r.demand).includes(low(o)))));
+    const n = d.results.filter(hit).length; d.results = d.results.filter(r => !hit(r));
+    return Object.assign({}, d, { hidden: n });
+  }
   if (action === 'detail') return (d.results.find(r => r.key === p.key) || {}).bidders || [];
   if (action === 'test') return Object.assign({}, d, { sent: { mail: true, tg: true } });
   if (action === 'debar') return demoDebar(p.text);
@@ -858,6 +877,56 @@ function renderFeed() {
   const unread = R.filter(r => !r.read).length;
   const head = `<div class="sec">받은 개찰결과 <span class="n">${R.length}건</span>${unread ? '<button class="r chip" data-act="readAll" type="button">모두 읽음</button>' : ''}</div>`;
   return head + (R.length ? '<div class="bcl">' + R.map(cardA).join('') + '</div>' : empty);
+}
+
+/* ───────── 관심 없음: 이유를 묻고, 분야 단어·기관을 제외 목록에 ─────────
+   제외 목록은 '동종업체만 참여한 개찰'에만 쓴다(서버 excluded_). ★감시 공고·우리 회사 참여 개찰은 계속 알린다 */
+const DM_STOP = /^(용역|사업|구축|고도화|유지관리|유지보수|운영|개발|위탁|수립|연구|조사|시스템|서비스|플랫폼|정보|데이터|데이터베이스|DB|및|등|재공고|긴급|일반|기반|통합|개선|정비|지원|관리|단계|기본|실시|설계)$/i;
+const DM_SUFFIX = /(용역|사업|구축|고도화|유지관리|유지보수|운영|위탁|수립)$/;
+// 우리 분야 단어: 빼면 우리 쪽 개찰까지 안 올 수 있어 점선으로 표시
+const DM_OURS = /해양|바다|해도|수로|항만|연안|수산|해저|해상|공간정보|지리정보|GIS|지도|측량|디지털트윈|위성|해안/i;
+function dmWords(name) {
+  const out = [];
+  String(name || '').replace(/\d{4}\s*년(도)?|`?\d{2}~`?\d{2}|\(?\s*\d+\s*차\s*\)?/g, ' ').split(/[\s()\[\]·,\/\-_~`'"“”‘’<>]+/).forEach(t => {
+    let w = t.trim(); for (let i = 0; i < 3 && DM_SUFFIX.test(w) && w.length > 3; i++) w = w.replace(DM_SUFFIX, '');
+    if (w.length >= 2 && !/^\d+$/.test(w) && !DM_STOP.test(w) && !out.includes(w)) out.push(w);
+  });
+  return out.slice(0, 10);
+}
+function dmOrgs(r) { return [...new Set([r.demand, r.org].map(x => String(x || '').trim()).filter(Boolean))]; }
+function dmHtml(r) {
+  const d = S.dm, why = (k, t, sub) => `<button class="${d.reason === k ? 'on' : ''}" data-dmr="${k}" type="button">${t}<small>${sub}</small></button>`;
+  const words = [...new Set([...dmWords(r.name), ...d.words])];
+  const keepNote = r.via === '동종업체 참여' ? '' : `<p class="note" style="margin:8px 0 0">이 사업은 ‘${esc(r.via)}’로 왔어요. 이번 결과는 숨기고, 제외 목록은 동종업체만 참여한 개찰에만 써요.</p>`;
+  let body = '';
+  if (d.reason === 'field') body = `<div class="lbl">빼고 싶은 분야 단어를 골라요 (사업명에 들어 있으면 알리지 않아요)</div>
+    <div class="chips">${words.map(w => `<button class="chip ${d.words.includes(w) ? 'on' : ''} ${DM_OURS.test(w) ? 'warn' : ''}" data-dmw="${esc(w)}" type="button">${esc(w)}${DM_OURS.test(w) ? ' <small>우리 분야</small>' : ''}</button>`).join('')}</div>
+    <form class="sbox" id="dmForm" style="margin-top:10px"><input class="fld" style="margin:0;height:42px" placeholder="다른 단어 직접 넣기" autocomplete="off"><button class="btn sm ghost" style="height:42px" type="submit">더하기</button></form>`;
+  if (d.reason === 'org') body = `<div class="lbl">관심 없는 기관을 골라요</div><div class="chips">${dmOrgs(r).map(o => `<button class="chip ${d.org === o ? 'on' : ''}" data-dmo="${esc(o)}" type="button">${esc(o)}</button>`).join('')}</div>`;
+  const ready = d.reason === 'one' || (d.reason === 'field' && d.words.length) || (d.reason === 'org' && d.org);
+  const label = d.reason === 'field' ? (d.words.length ? '‘' + d.words.join('·') + '’ 빼기' : '단어를 골라 주세요') : d.reason === 'org' ? (d.org ? '‘' + d.org + '’ 빼기' : '기관을 골라 주세요') : d.reason === 'one' ? '이 결과만 숨기기' : '이유를 골라 주세요';
+  return `<button class="back" data-act="dmBack" type="button">‹ 결과로 돌아가기</button>
+    <div class="dm"><h3>왜 관심이 없나요?</h3><div style="font-size:13px;color:var(--muted);word-break:keep-all">${nm(r.name)}</div>
+    <div class="why">${why('field', '우리 분야가 아니에요', '고른 단어가 사업명에 있으면 다음부터 알리지 않아요')}${why('org', '이 기관은 관심 없어요', dmOrgs(r).map(esc).join(' · '))}${why('one', '이 사업만 관심 없어요', '목록에서만 숨기고 제외 목록은 그대로')}</div>
+    ${body}${keepNote}
+    <button class="btn wide" data-act="dmSend" type="button" ${ready ? '' : 'disabled style="opacity:.45"'}>${esc(label)}</button></div>`;
+}
+function dmRedraw() {
+  const r = (S.d?.results || []).find(x => x.key === S.dm?.key); if (!r) return;
+  S.dmDraw?.();
+}
+function dmOpen(key) {
+  const r = (S.d?.results || []).find(x => x.key === key); if (!r) return;
+  S.dm = { key, reason: '', words: [], org: '' };
+  dmRedraw(); document.getElementById('sheetBody').scrollTop = 0;
+}
+async function dmSend() {
+  const d = S.dm, r = (S.d?.results || []).find(x => x.key === d?.key); if (!r) return;
+  const p = { key: d.key, reason: d.reason, words: d.reason === 'field' ? d.words : [], org: d.reason === 'org' ? d.org : '' };
+  const res = await mutate('dismiss', p); if (!res) return;
+  S.dm = null; sheet.close();
+  const more = Math.max(0, (res.hidden || 1) - 1);
+  AppKit.toast((d.reason === 'field' ? '제외 단어에 ‘' + d.words.join('·') + '’ 넣었어요' : d.reason === 'org' ? '제외 기관에 넣었어요' : '이 결과를 숨겼어요') + (more ? ` · 지난 ${more}건도 숨김` : ''), 3600);
 }
 
 /* ───────── 검색 탭 ───────── */
@@ -990,9 +1059,9 @@ function debarList() {
 /* ───────── 감시 탭 ───────── */
 function renderWatch() {
   const W = S.d?.watches || [], st = S.d?.settings || {};
-  const chipList = (k, label, ph, cls) => `<div class="card"><h2>${label} <span style="color:var(--muted);font-weight:600;font-size:12.5px">${(st[k] || []).length}곳</span></h2>
+  const chipList = (k, label, ph, cls, unit = '곳', hint = '추가할 업체 이름') => `<div class="card"><h2>${label} <span style="color:var(--muted);font-weight:600;font-size:12.5px">${(st[k] || []).length}${unit}</span></h2>
     <p class="sub">${ph}</p><div class="chips" style="margin-top:0">${(st[k] || []).map(w => `<button class="chip ${cls}" data-rm="${k}" data-v="${esc(w)}" type="button">${esc(w)} <span class="x">✕</span></button>`).join('')}</div>
-    <form class="sbox" data-addto="${k}" style="margin-top:10px"><input class="fld" style="margin:0;height:42px" placeholder="추가할 업체 이름" autocomplete="off"><button class="btn sm" style="height:42px" type="submit">추가</button></form></div>`;
+    <form class="sbox" data-addto="${k}" style="margin-top:10px"><input class="fld" style="margin:0;height:42px" placeholder="${hint}" autocomplete="off"><button class="btn sm" style="height:42px" type="submit">추가</button></form></div>`;
   const wl = W.length ? W.map(w => `<div class="bc" data-notice="${esc(w.no)}"><div class="row"><div>
       <div class="tags"><span class="tag ${statusCls(w.status)}">${esc(w.status || '대기')}</span>${w.urgent ? '<span class="tag t-urgent">긴급</span>' : ''}${w.status === '대기' && dday(w.opengDt) ? '<span class="tag t-violet">개찰 ' + dday(w.opengDt) + '</span>' : ''}${w.lead ? '<span class="tag t-mine">컨소 ' + esc(w.lead) + '</span>' : ''}</div>
       <h3>${nm(w.name)}</h3><div class="org">${esc(w.demand || w.org)} · 개찰 ${mdhm(w.opengDt)}</div></div>
@@ -1002,7 +1071,11 @@ function renderWatch() {
     <div class="sec">업체로 받기</div>
     <p class="note">개찰결과는 <b>감시 중인 공고</b>, <b>우리 회사가 참여한 개찰</b>, <b>동종업체가 참여한 개찰</b>만 알려요.</p>
     ${chipList('myCompanies', '우리 회사', '참가업체에 이 이름이 있으면 알리고, 순위표에서 노랗게 표시해요. (주)·주식회사·띄어쓰기는 무시해요.', 'co-mine')}
-    ${chipList('rivals', '동종업체', '참가업체에 이 이름이 있으면 알리고, 순위표에서 파랗게 표시해요. 한글 이름이 따로 있으면 함께 넣어요(예: UST21 · 유에스티21).', 'co-rival')}`;
+    ${chipList('rivals', '동종업체', '참가업체에 이 이름이 있으면 알리고, 순위표에서 파랗게 표시해요. 한글 이름이 따로 있으면 함께 넣어요(예: UST21 · 유에스티21).', 'co-rival')}
+    <div class="sec">관심 없음</div>
+    <p class="note">개찰결과에서 ‘관심 없음’을 고르면 여기에 쌓여요. 동종업체만 참여한 개찰에 적용하고, 감시 공고·우리 회사 참여 개찰은 그대로 알려요.</p>
+    ${chipList('exclude', '제외 단어', '사업명에 이 단어가 있으면 알리지 않아요. 눌러서 빼면 다시 알려요.', '', '개', '추가할 단어')}
+    ${chipList('excludeOrgs', '제외 기관', '공고기관이나 수요기관 이름에 이 글자가 있으면 알리지 않아요.', '', '곳', '추가할 기관 이름')}`;
 }
 
 /* ───────── 설정 탭 ───────── */
@@ -1078,9 +1151,11 @@ async function openNotice(no) {
 }
 async function openDetail(key) {
   const r = (S.d?.results || []).find(x => x.key === key); if (!r) return;
+  S.dm = null;
   const box = document.getElementById('sheetBody');
   const draw = (bd, loading) => {
     if (r.mine?.cons) bd.forEach(b => { if (b.name === r.mine.name) { b.mine = true; b.rival = false; } });
+    if (S.dm && S.dm.key === key) { box.innerHTML = `<div class="dt">${dmHtml(r)}</div>`; return; }
     box.innerHTML = `<div class="dt"><div class="tags" style="display:flex;gap:5px"><span class="tag ${statusCls(r.status)}">${esc(r.status)}</span><span class="tag">${esc(r.via || '')}</span></div>
       <h2>${nm(r.name)}</h2><div class="org">${esc(r.org)}${r.demand && r.demand !== r.org ? ' · ' + esc(r.demand) : ''}</div>
       <dl class="facts"><dt>공고번호</dt><dd>${esc(r.no)}-${esc(r.ord || '000')}</dd><dt>개찰일시</dt><dd>${esc(r.opengDt)}</dd><dt>참가업체</dt><dd>${r.prtcpt || 0}개</dd>
@@ -1092,8 +1167,10 @@ async function openDetail(key) {
         ${bd.map(b => `<tr class="${b.mine ? 'mine' : b.rival ? 'rival' : ''}"><td>${b.rank || '-'}</td><td class="nm">${esc(b.name)}${b.rmrk && b.rmrk !== '정상' ? '<br><small style="color:var(--muted)">' + esc(b.rmrk) + '</small>' : ''}</td><td class="r num">${won(b.amount)}</td><td class="r num">${rate(b.rate)}</td></tr>`).join('')}</table>`
         : '<div class="ak-empty">업체별 순위가 아직 없어요</div>'}
       <div id="rNotice">${r.notice ? infoHtml(r.notice.info) : ''}</div>
-      ${g2bLink(r.notice && r.notice.url, r.no)}</div>`;
+      ${g2bLink(r.notice && r.notice.url, r.no)}
+      <button class="btn ghost wide" style="margin-top:14px;color:var(--muted)" data-act="dmOpen" data-k="${esc(r.key)}" type="button">관심 없는 사업이에요</button></div>`;
   };
+  S.dmDraw = () => draw(r.bidders || [], false);
   draw(r.bidders || [], !(r.bidders || []).length && r.status === '개찰완료');
   sheet.open();
   if (!r.read) { r.read = true; api('read', { keys: [key] }).catch(() => {}); setData(S.d, false); }
@@ -1326,6 +1403,7 @@ document.addEventListener('submit', async e => {
   e.preventDefault();
   if (e.target.id === 'sform') { document.activeElement?.blur(); return doSearch(); }
   if (e.target.id === 'dform') { document.activeElement?.blur(); return doDebar(); }
+  if (e.target.id === 'dmForm') { const v = e.target.querySelector('input').value.trim(); if (v.length < 2) return AppKit.toast('두 글자 이상 넣어 주세요'); if (S.dm && !S.dm.words.includes(v)) S.dm.words.push(v); return dmRedraw(); }
   if (e.target.id === 'leadForm') {
     document.activeElement?.blur(); const lead = e.target.querySelector('input').value.trim();
     await mutate('watchLead', { no: e.target.dataset.no, lead }, lead ? '‘' + lead + '’ 순위를 우리 순위로 볼게요' : '컨소시엄 대표사를 지웠어요');
@@ -1342,6 +1420,7 @@ document.addEventListener('submit', async e => {
 document.addEventListener('click', async e => {
   const t = e.target;
   if (t.closest('#refresh')) return refresh();
+  const dmo = t.closest('[data-act="dmOpen"]'); if (dmo) return dmOpen(dmo.dataset.k);
   const op = t.closest('[data-open]'); if (op) return openDetail(op.dataset.open);
   const st = t.closest('[data-star]');
   if (st) {
@@ -1367,6 +1446,11 @@ document.addEventListener('click', async e => {
     return mutate('saveSettings', { settings: { interval: +iv.dataset.iv } }, '이제 ' + iv.textContent + '마다 확인할게요');
   }
   const a = t.closest('[data-act]')?.dataset.act;
+  if (a === 'dmBack') { S.dm = null; return S.dmDraw?.(); }
+  if (a === 'dmSend') return dmSend();
+  const dr = t.closest('[data-dmr]'); if (dr && S.dm) { S.dm.reason = dr.dataset.dmr; if (S.dm.reason === 'org' && !S.dm.org) S.dm.org = ''; return dmRedraw(); }
+  const dw = t.closest('[data-dmw]'); if (dw && S.dm) { const w = dw.dataset.dmw; S.dm.words = S.dm.words.includes(w) ? S.dm.words.filter(x => x !== w) : [...S.dm.words, w]; return dmRedraw(); }
+  const dor = t.closest('[data-dmo]'); if (dor && S.dm) { S.dm.org = S.dm.org === dor.dataset.dmo ? '' : dor.dataset.dmo; return dmRedraw(); }
   if (a === 'readAll') { S.d.results.forEach(r => r.read = true); setData(S.d); return api('read', { all: true }).catch(() => {}); }
   if (a === 'search') return doSearch();
   if (a === 'debar') return doDebar();

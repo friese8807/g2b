@@ -27,6 +27,8 @@ const DEFAULTS = {
   myCompanies: ['올포랜드', '엘티메트릭'],
   rivals: ['UST21', '유에스티21', '해양정보기술', '그린블루', '지오스토리', '파이텍'],
   keywords: [], institutions: [], exclude: [],
+  // 관심 없음: 동종업체만 참여한 개찰 중 사업명에 이 단어가 있거나(exclude) 이 기관(excludeOrgs)이면 알리지 않는다
+  excludeOrgs: [],
   myName: '올포랜드', myBizno: '', mail: true, email: '', telegram: true,
 };
 // 예전 설정(키워드 감시)에서 넘어올 때 한 번: 키워드 알림은 쓰지 않는다
@@ -75,6 +77,7 @@ function handle_(req) {
     if (a === 'unwatch') { removeWatch_(req.no); return ok_(snapshot_()); }
     if (a === 'watchLead') { setLead_(String(req.no || ''), String(req.lead || '').trim()); return ok_(snapshot_()); }
     if (a === 'saveSettings') { saveSettings_(req.settings || {}); return ok_(snapshot_()); }
+    if (a === 'dismiss') { const n = dismiss_(req); const sn = snapshot_(); sn.hidden = n; return ok_(sn); }
     if (a === 'read') { markRead_(req.all ? null : req.keys || []); return ok_({ done: true }); }
     if (a === 'detail') return ok_(detail_(req.key, req.no, req.ord));
     if (a === 'debar') return ok_(debar_(String(req.text || '')));
@@ -137,7 +140,7 @@ function saveSettings_(inp) {
   if ('startHour' in inp) s.startHour = Math.max(0, Math.min(24, Number(inp.startHour) || 0));
   if ('endHour' in inp) s.endHour = Math.max(0, Math.min(24, Number(inp.endHour) || 24));
   ['weekends', 'mail', 'telegram'].forEach(k => { if (k in inp) s[k] = !!inp[k]; });
-  ['keywords', 'institutions', 'exclude', 'myCompanies', 'rivals'].forEach(k => { if (k in inp) s[k] = list(inp[k]); });
+  ['keywords', 'institutions', 'exclude', 'excludeOrgs', 'myCompanies', 'rivals'].forEach(k => { if (k in inp) s[k] = list(inp[k]); });
   if ('kinds' in inp) { const k = list(inp.kinds).filter(x => KIND_NM[x]); if (k.length) s.kinds = k; }
   ['myName', 'myBizno', 'email'].forEach(k => { if (k in inp) s[k] = String(inp[k] || '').trim().slice(0, 80); });
   if (s.startHour >= s.endHour) { s.startHour = old.startHour; s.endHour = old.endHour; }
@@ -238,8 +241,39 @@ function consortFix_(onlyNo) {
       if (mem.length > 1 && mem.some(m => markCo_({ name: m }, s).mine)) hit = (r.bidders || []).find(b => b.rank === 1) || Object.assign({ rank: 1 }, r.top);
     }
     if (hit) { consortMark_(r, hit); touched = true; }
-    if (touched) sh.getRange(i + 2, 8, 1, 3).setValues([[r.mine ? r.mine.rank : '', hit ? 'N' : row[8], JSON.stringify(r)]]);
+    if (touched) sh.getRange(i + 2, 8, 1, 3).setValues([[r.mine ? r.mine.rank : '', hit && row[8] !== 'H' ? 'N' : row[8], JSON.stringify(r)]]);
   });
+}
+/* ── 관심 없음 ──
+   앱에서 개찰결과를 '관심 없음'으로 고르면 이유를 받는다.
+   field: 이 분야가 아님 → 고른 단어를 제외 단어(exclude)에 / org: 이 기관은 관심 없음 → 제외 기관(excludeOrgs)에 / one: 이 사업만 숨김
+   제외 단어·기관은 '동종업체만 참여한 개찰'에만 쓴다. ★감시 공고와 우리 회사가 참여한 개찰은 그대로 알린다 */
+function excluded_(name, org, s) {
+  const n = String(name || '').replace(/\s/g, '').toLowerCase(), o = String(org || '').replace(/\s/g, '').toLowerCase();
+  const w = (s.exclude || []).find(x => x && n.indexOf(String(x).replace(/\s/g, '').toLowerCase()) >= 0);
+  if (w) return '단어 ' + w;
+  const g = (s.excludeOrgs || []).find(x => x && o.indexOf(String(x).replace(/\s/g, '').toLowerCase()) >= 0);
+  return g ? '기관 ' + g : '';
+}
+/** 돌려주는 값: 숨긴 결과 수 (고른 결과 + 새 제외 조건에 걸리는 지난 동종업체 결과) */
+function dismiss_(req) {
+  const s = settings_(), patch = {};
+  const words = (Array.isArray(req.words) ? req.words : []).map(x => String(x).trim().slice(0, 30)).filter(x => x.length >= 2);
+  const org = String(req.org || '').trim().slice(0, 60);
+  if (req.reason === 'field' && words.length) patch.exclude = [...new Set((s.exclude || []).concat(words))];
+  if (req.reason === 'org' && org) patch.excludeOrgs = [...new Set((s.excludeOrgs || []).concat([org]))];
+  if (Object.keys(patch).length) saveSettings_(patch);
+  const s2 = settings_(), sh = sheet_('결과'), rs = rows_(sh);
+  let n = 0;
+  const col = rs.map(row => {
+    if (row[8] === 'H') return ['H'];
+    let r = {}; try { r = JSON.parse(row[9]); } catch (e) {}
+    const hit = row[1] === req.key || (Object.keys(patch).length && r.via === '동종업체 참여' && excluded_(r.name, (r.org || '') + ' ' + (r.demand || ''), s2));
+    if (hit) { n++; return ['H']; }
+    return [row[8]];
+  });
+  if (col.length) sh.getRange(2, 9, col.length, 1).setValues(col);
+  return n;
 }
 function removeWatch_(no) { writeWatches_(watches_().filter(w => w.no !== no)); }
 
@@ -247,6 +281,7 @@ function results_(limit) {
   const rs = rows_(sheet_('결과'));
   const out = [];
   for (let i = rs.length - 1; i >= 0 && out.length < limit; i--) {
+    if (rs[i][8] === 'H') continue;   // 관심 없음으로 숨긴 결과
     try { const r = JSON.parse(rs[i][9]); r.read = rs[i][8] === true || rs[i][8] === 'Y'; out.push(r); } catch (e) {}
   }
   return out;
@@ -259,7 +294,7 @@ function addResult_(r) {
 function markRead_(keys) {
   const sh = sheet_('결과'), rs = rows_(sh);
   if (!rs.length) return;
-  const col = rs.map(r => [r[8] === 'Y' || !keys || keys.indexOf(r[1]) >= 0 ? 'Y' : r[8]]);
+  const col = rs.map(r => [r[8] === 'H' ? 'H' : r[8] === 'Y' || !keys || keys.indexOf(r[1]) >= 0 ? 'Y' : r[8]]);
   sh.getRange(2, 9, col.length, 1).setValues(col);
 }
 
@@ -626,7 +661,7 @@ function check_(force) {
       const hasMine = bd.some(b => b.mine), hasRival = bd.some(b => b.rival);
       // 경쟁사 수첩: 참가업체 전체 순위를 '전적'에 쌓는다 (추가 호출 없음)
       if ((hasMine || hasRival) && lists[k] && lists[k].length) rivalNew.push(rivalRow_(raw, lists[k]));
-      if (!raw._via) raw._via = hasMine ? '우리 회사 참여' : hasRival ? '동종업체 참여' : '';
+      if (!raw._via) raw._via = hasMine ? '우리 회사 참여' : hasRival && !excluded_(raw.bidNtceNm, (raw.ntceInsttNm || '') + ' ' + (raw.dminsttNm || ''), s) ? '동종업체 참여' : '';
       if (!raw._via) { cache.put('chk|' + k + '|' + status, '1', 21600); return; }
       const r = buildResult_(raw, s, bd);
       addResult_(r);
