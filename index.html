@@ -648,7 +648,7 @@ const AppKit = (() => {
 })();
 </script>
 <script>
-const BUILD = '1796517858';            // version.txt 와 같은 숫자 — bump_version.py 가 함께 바꾼다
+const BUILD = '1796517962';            // version.txt 와 같은 숫자 — bump_version.py 가 함께 바꾼다
 AppKit.fixViewport();
 AppKit.autoUpdate(BUILD);
 AppKit.showErrors(BUILD);
@@ -1071,7 +1071,7 @@ function renderWatch() {
     <div class="sec">업체로 받기</div>
     <p class="note">개찰결과는 <b>감시 중인 공고</b>, <b>우리 회사가 참여한 개찰</b>, <b>동종업체가 참여한 개찰</b>만 알려요.</p>
     ${chipList('myCompanies', '우리 회사', '참가업체에 이 이름이 있으면 알리고, 순위표에서 노랗게 표시해요. (주)·주식회사·띄어쓰기는 무시해요.', 'co-mine')}
-    ${chipList('rivals', '동종업체', '참가업체에 이 이름이 있으면 알리고, 순위표에서 파랗게 표시해요. 한글 이름이 따로 있으면 함께 넣어요(예: UST21 · 유에스티21).', 'co-rival')}
+    ${chipList('rivals', '동종업체', '참가업체 이름이 이 이름과 똑같을 때만 알리고 파랗게 표시해요((주)·주식회사·띄어쓰기는 무시, GC를 넣으면 MGC는 안 걸려요). 한글 이름이 따로 있으면 함께 넣어요(예: UST21 · 유에스티21).', 'co-rival')}
     <div class="sec">관심 없음</div>
     <p class="note">개찰결과에서 ‘관심 없음’을 고르면 여기에 쌓여요. 동종업체만 참여한 개찰에 적용하고, 감시 공고·우리 회사 참여 개찰은 그대로 알려요.</p>
     ${chipList('exclude', '제외 단어', '사업명에 이 단어가 있으면 알리지 않아요. 눌러서 빼면 다시 알려요.', '', '개', '추가할 단어')}
@@ -1192,6 +1192,8 @@ const RV = { per: LS.get('rvPer', 12), at: 0, busy: false, stack: [] };
 S.rv = S.demo ? null : LS.get('rv', null);
 const pct2 = v => { v = Number(v); if (!v) return '-'; if (v <= 1.5) v *= 100; return v.toFixed(2) + '%'; };
 const coNorm = s => String(s || '').replace(/\(주\)|㈜|주식회사|\(유\)|유한회사|\s/g, '').toLowerCase();
+// 동종업체는 이름 전체가 같을 때만 (GC ≠ MGC). 서버 coKey_ 와 같은 규칙
+const coKey = s => coNorm(s).replace(/\(사\)|\(재\)|\(합\)|\(유한\)|사단법인|재단법인|합자회사|합명회사|유한책임회사|협동조합|co\.?,?ltd\.?|inc\.?|corp\.?|corporation|company|[.,·&\-_'"()\[\]]/g, '');
 const rvToday = () => S.rv?.today || AppKit.kstDate();
 
 async function loadRivals(force) {
@@ -1215,7 +1217,7 @@ function rvClassify(bid) {
   if (bid._sig === sig) return bid;
   bid._sig = sig;
   bid._p = bid.b.map(([rank, name, rate, amount, rmrk]) => {
-    const n = coNorm(name), mine = ours.some(k => n.indexOf(k) >= 0) || (!!bid.cons && n.indexOf(coNorm(bid.cons)) >= 0), r = !mine && rv.find(e => coNorm(e) && n.indexOf(coNorm(e)) >= 0);
+    const n = coNorm(name), mine = ours.some(k => n.indexOf(k) >= 0) || (!!bid.cons && n.indexOf(coNorm(bid.cons)) >= 0), r = !mine && rv.find(e => coKey(e) && coKey(name) === coKey(e));
     return { rank, name, rate, amount, rmrk, mine, rival: !!r, id: mine ? '우리' : r ? r : coShort(name) };
   });
   const m = bid._p.filter(p => p.mine && p.rank > 0).map(p => p.rank);

@@ -103,6 +103,7 @@ function plain_(e) {
 }
 
 function snapshot_() {
+  if (P.getProperty('rivalExact') !== '1') { try { rivalExactFix_(); } catch (e) { console.warn('동종업체 다시 맞추기 실패: ' + e); } }
   const s = settings_();
   s.tgReady = !!(P.getProperty('TG_TOKEN') && P.getProperty('TG_CHAT_ID'));
   return {
@@ -274,6 +275,22 @@ function dismiss_(req) {
   });
   if (col.length) sh.getRange(2, 9, col.length, 1).setValues(col);
   return n;
+}
+/** 한 번만: 업체 이름 일부만 같아 '동종업체 참여'로 받은 지난 결과를 다시 맞춘다 (GC 로 MGC 가 걸린 것 등).
+ *  동종업체가 하나도 안 남으면 목록에서 숨기고, 남으면 동종업체 표시만 고친다 */
+function rivalExactFix_() {
+  const s = settings_(), sh = sheet_('결과'), rs = rows_(sh);
+  rs.forEach((row, i) => {
+    let r; try { r = JSON.parse(row[9]); } catch (e) { return; }
+    if (!r.rivals || !r.rivals.length) return;
+    const keep = r.rivals.filter(b => markCo_({ name: b.name }, s).rival);
+    if (keep.length === r.rivals.length) return;
+    (r.bidders || []).forEach(b => { if (b.rival && !markCo_({ name: b.name }, s).rival) b.rival = false; });
+    r.rivals = keep;
+    const hide = r.via === '동종업체 참여' && !keep.length && !r.mine;
+    sh.getRange(i + 2, 9, 1, 2).setValues([[hide ? 'H' : row[8], JSON.stringify(r)]]);
+  });
+  P.setProperty('rivalExact', '1');
 }
 function removeWatch_(no) { writeWatches_(watches_().filter(w => w.no !== no)); }
 
@@ -708,11 +725,16 @@ function buildResult_(raw, s, given) {
 
 /** 업체 이름 비교용: (주)·주식회사·빈칸·대소문자를 빼고 비교 */
 function coNorm_(x) { return String(x || '').replace(/\(주\)|㈜|주식회사|\(유\)|유한회사|\s/g, '').toLowerCase(); }
+/** 동종업체 비교용: 회사 형태·기호까지 빼고 '이름 전체가 같을 때만' 같은 업체로 본다 (GC ≠ MGC, 2026-12 사용자 요청) */
+function coKey_(x) {
+  return coNorm_(x).replace(/\(사\)|\(재\)|\(합\)|\(유한\)|사단법인|재단법인|합자회사|합명회사|유한책임회사|협동조합|co\.?,?ltd\.?|inc\.?|corp\.?|corporation|company|[.,·&\-_'"()\[\]]/g, '');
+}
 function markCo_(b, s) {
   const n = coNorm_(b.name), biz = String(s.myBizno || '').replace(/\D/g, '');
   const mineList = (s.myCompanies && s.myCompanies.length ? s.myCompanies : [s.myName]).map(coNorm_).filter(Boolean);
   b.mine = (biz && String(b.bizno || '').replace(/\D/g, '') === biz) || mineList.some(m => n.indexOf(m) >= 0);
-  b.rival = !b.mine && (s.rivals || []).map(coNorm_).filter(Boolean).some(m => n.indexOf(m) >= 0);
+  const k = coKey_(b.name);
+  b.rival = !b.mine && (s.rivals || []).map(coKey_).filter(Boolean).some(m => k === m);
   return b;
 }
 
