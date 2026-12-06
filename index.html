@@ -654,7 +654,7 @@ const AppKit = (() => {
 })();
 </script>
 <script>
-const BUILD = '1796519426';            // version.txt 와 같은 숫자 — bump_version.py 가 함께 바꾼다
+const BUILD = '1796569361';            // version.txt 와 같은 숫자 — bump_version.py 가 함께 바꾼다
 AppKit.fixViewport();
 AppKit.autoUpdate(BUILD);
 AppKit.showErrors(BUILD);
@@ -1069,7 +1069,7 @@ function renderWatch() {
     <p class="sub">${ph}</p><div class="chips" style="margin-top:0">${(st[k] || []).map(w => `<button class="chip ${cls}" data-rm="${k}" data-v="${esc(w)}" type="button">${esc(w)} <span class="x">✕</span></button>`).join('')}</div>
     <form class="sbox" data-addto="${k}" style="margin-top:10px"><input class="fld" style="margin:0;height:42px" placeholder="${hint}" autocomplete="off"><button class="btn sm" style="height:42px" type="submit">추가</button></form></div>`;
   const wl = W.length ? W.map(w => `<div class="bc" data-notice="${esc(w.no)}"><div class="row"><div>
-      <div class="tags"><span class="tag ${statusCls(w.status)}">${esc(w.status || '대기')}</span>${w.urgent ? '<span class="tag t-urgent">긴급</span>' : ''}${w.status === '대기' && dday(w.opengDt) ? '<span class="tag t-violet">개찰 ' + dday(w.opengDt) + '</span>' : ''}${w.lead ? '<span class="tag t-mine">컨소 ' + esc(w.lead) + '</span>' : ''}</div>
+      <div class="tags"><span class="tag ${statusCls(w.status)}">${esc(w.status || '대기')}</span>${w.urgent ? '<span class="tag t-urgent">긴급</span>' : ''}${w.from ? '<span class="tag">' + esc(w.from) + '</span>' : ''}${w.status === '대기' && dday(w.opengDt) ? '<span class="tag t-violet">개찰 ' + dday(w.opengDt) + '</span>' : ''}${w.lead ? '<span class="tag t-mine">컨소 ' + esc(w.lead) + '</span>' : ''}</div>
       <h3>${nm(w.name)}</h3><div class="org">${esc(w.demand || w.org)} · 개찰 ${mdhm(w.opengDt)}</div></div>
       <button class="star on" data-star="${esc(w.no)}" type="button">${IC.star}해제</button></div></div>`).join('')
     : '<div class="ak-empty">감시 중인 공고가 없어요. 검색 탭에서 별표를 눌러 추가하세요.</div>';
