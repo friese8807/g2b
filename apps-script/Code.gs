@@ -667,7 +667,7 @@ function debugSearch(text) {
 // ════════════════════════ 개찰결과 감시 ════════════════════════
 
 /** 트리거가 부르는 함수 */
-function check() { check_(false); }
+function check() { try { ourIndustryDaily_(); } catch (e) { console.warn('우리 업종', e); } check_(false); }   // 우리 업종은 하루 한 번만 실제로 부른다
 
 function check_(force) {
   const lock = LockService.getScriptLock();
