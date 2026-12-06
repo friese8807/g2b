@@ -108,6 +108,7 @@ function handle_(req) {
     if (a === 'read') { markRead_(req.all ? null : req.keys || []); return ok_({ done: true }); }
     if (a === 'detail') return ok_(detail_(req.key, req.no, req.ord));
     if (a === 'debar') return ok_(debar_(String(req.text || '')));
+    if (a === 'corpIndustry') return ok_(corpIndustry_(String(req.bizno || req.text || '')));
     if (a === 'notice') return ok_(notice_(String(req.no || ''), req.kind));
     if (a === 'test') { const sent = testNotify(); const sn = snapshot_(); sn.sent = sent; return ok_(sn); }
     if (a === 'checkNow') { const n = check_(true); const s = snapshot_(); s.newCount = n; return ok_(s); }
@@ -1064,6 +1065,56 @@ function corpByName_(name) {
   return out;
 }
 
+// ════════════════════════ 등록 업종 (입찰참가자격) ════════════════════════
+/* 조달청 사용자정보 서비스의 '조달업체 업종정보'로 업체가 나라장터에 등록한 업종(정보통신공사업 0036, 소프트웨어사업자 1468 등)을 본다.
+   사업자번호(10자리) 또는 업체명. 업체명이면 기본정보에서 같은 이름의 사업자번호를 먼저 찾는다. 6시간 기억 */
+function corpIndustry_(text) {
+  text = String(text || '').trim(); if (!text) throw new Error('업체 이름이나 사업자번호를 넣어 주세요');
+  TRACE = [];
+  let bizno = text.replace(/[^\d]/g, ''), name = '';
+  if (!(bizno.length === 10 && !/[가-힣A-Za-z]/.test(text))) {
+    const key = coNorm_(text), L = corpByName_(text), c = L.find(x => coNorm_(x.corpNm) === key) || L[0];
+    if (!c) return { bizno: '', name: text, items: [], note: '나라장터에서 이 이름의 업체를 찾지 못했어요. 사업자번호로 찾아 보세요' };
+    bizno = String(c.bizno).replace(/[^\d]/g, ''); name = c.corpNm;
+  }
+  const C = CacheService.getScriptCache(), ck = 'ind|' + bizno, hit = C.get(ck);
+  if (hit) return JSON.parse(hit);
+  // 조회구분은 서비스 판에 따라 달라 차례로 해 본다 (사업자번호로 받는 조합이 나오면 그만)
+  const tries = [{ inqryDiv: '3', bizno: bizno }, { inqryDiv: '2', bizno: bizno }, { inqryDiv: '1', bizno: bizno }, { bizno: bizno }];
+  let rows = [], used = null, lastErr = '';
+  for (let i = 0; i < tries.length && !rows.length; i++) {
+    try { rows = items_(call_(USR + 'getPrcrmntCorpIndstrytyInfo02', Object.assign({ numOfRows: 100, pageNo: 1 }, tries[i]))); used = tries[i]; }
+    catch (e) { lastErr = String(e.message || e); if (/LIMITED|한도|SERVICE_KEY|인증/i.test(lastErr)) break; }
+  }
+  rows = rows.filter(x => !x.bizno || String(x.bizno).replace(/[^\d]/g, '') === bizno);
+  const d = v => { const m = String(v || '').match(/(\d{4})[-.\/]?(\d{2})[-.\/]?(\d{2})/); return m ? m[1] + '-' + m[2] + '-' + m[3] : ''; };
+  const pick = (x, re) => { const k = Object.keys(x).find(k => re.test(k)); return k ? String(x[k] == null ? '' : x[k]).trim() : ''; };
+  const items = rows.map(x => ({ cd: pick(x, /^indstrytyCd$|indstryty.*Cd$|indutyCd/i), nm: pick(x, /^indstrytyNm$|indstryty.*Nm$|indutyNm/i),
+    reg: d(pick(x, /rgstDt|rgstDate/i)), exp: d(pick(x, /vldPrd.*(Exprt|End)|exprtnDt|vldPrdExprtDt/i)), main: /^(Y|대표)/.test(pick(x, /rprsnt/i)),
+    status: pick(x, /stts|stat|sttus/i) }))
+    .filter(x => x.nm || x.cd).sort((a, b) => (b.main - a.main) || a.cd.localeCompare(b.cd));
+  if (!name && rows[0]) name = rows[0].corpNm || '';
+  const out = { bizno: bizno, name: name, items: items, at: now_(), fields: rows[0] ? Object.keys(rows[0]) : [],
+    note: items.length ? '' : (lastErr ? '업종 조회 실패: ' + lastErr.slice(0, 120) : '나라장터에 등록된 업종을 받지 못했어요') + (used ? '' : '') };
+  if (items.length) { try { C.put(ck, JSON.stringify(out), 21600); } catch (e) {} }
+  return out;
+}
+/* 우리 회사(설정 '우리 회사' 이름·사업자번호) 등록 업종을 하루 한 번 '업종' 탭에 적어 둔다 — 다른 앱·사무실이 읽기만 한다 */
+function ourIndustryDaily_(force) {
+  if (!force && P.getProperty('ourIndDay') === day_()) return;
+  const s = settings_(), r = corpIndustry_(String(s.myBizno || '').replace(/[^\d]/g, '').length === 10 ? s.myBizno : (s.myName || '올포랜드'));
+  const ss = book_(), sh = ss.getSheetByName('업종') || ss.insertSheet('업종');
+  const head = ['확인 시각', '사업자번호', '업체명', '업종코드', '업종명', '등록일', '유효기간 끝', '대표업종', '상태'];
+  const rows = r.items.length ? r.items.map(x => [r.at, "'" + r.bizno, r.name, "'" + x.cd, x.nm, x.reg, x.exp, x.main ? 'Y' : '', x.status])
+    : [[r.at, "'" + r.bizno, r.name, '', '(없음) ' + (r.note || ''), '', '', '', '']];
+  sh.clearContents(); sh.getRange(1, 1, 1, head.length).setValues([head]); sh.getRange(2, 1, rows.length, head.length).setValues(rows);
+  sh.getRange(rows.length + 3, 1).setValue('받은 칸: ' + (r.fields || []).join(', '));
+  P.setProperty('ourIndDay', day_());
+  return r;
+}
+/** 편집기에서 바로 확인할 때: 우리 회사 업종을 지금 받아 '업종' 탭에 적는다 */
+function checkOurIndustry() { const r = ourIndustryDaily_(true); Logger.log(JSON.stringify(r, null, 1)); }
+
 /** 업체 사전 ('업체' 시트: 사업자번호 | 업체명). 개찰 참가업체·제재 이력에서 모은다 */
 let CODICT = null;
 function coSheet_() {
@@ -1510,7 +1561,7 @@ function rivalDay_(ymd, s, have) {
 }
 
 /** 트리거(매시): 새벽 0~6시에만 지난 자료를 하루씩 거꾸로 채운다 */
-function rivalFill() { rivalFill_(false); try { rivalShare_(); } catch (e) { console.warn('전적 공유', e); } }
+function rivalFill() { rivalFill_(false); try { rivalShare_(); } catch (e) { console.warn('전적 공유', e); } try { ourIndustryDaily_(); } catch (e) { console.warn('우리 업종', e); } }
 /** 올포오션(직원 앱)이 읽을 수 있게 전적 자료를 '공유' 탭에 써 둔다. 셀 하나에 5만 자까지라 4만 자씩 나눠 A열에 */
 function rivalShare_() {
   const j = JSON.stringify(rivalLoad_()), ss = book_();
