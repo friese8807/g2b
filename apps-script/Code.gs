@@ -319,6 +319,35 @@ function rivalExactFix_() {
   });
   P.setProperty('rivalExact', '1');
 }
+/* ── 올포오션 → 감시 ──
+   올포오션 시트에서 누군가 '참여'를 눌렀거나(투표), 별표(관심)를 했거나, 담당자가 정해진 입찰공고를 감시 목록에 넣는다.
+   개찰 시각은 공고에 없어 입찰 마감 시각으로 둔다(개찰은 보통 마감 직후) — 마감이 지난 뒤 30분마다 결과를 확인한다.
+   마감이 14일 넘게 지난 공고는 넣지 않는다. 한번 넣은 감시는 사람이 감시 탭에서 뺄 때까지 둔다 */
+const OCEAN_BOOK = '16JNgBpbwJA0ANLNXqpqCiw6vo3OsR8RiwbeISH42_0c';   // 올포오션 데이터 시트
+function oceanSync_(W) {
+  const ss = SpreadsheetApp.openById(P.getProperty('OCEAN_BOOK') || OCEAN_BOOK);
+  const tab = name => { const sh = ss.getSheetByName(name), n = sh ? sh.getLastRow() : 0; if (n < 2) return [];
+    const v = sh.getRange(1, 1, n, sh.getLastColumn()).getValues(), h = v[0].map(String);
+    return v.slice(1).map(r => { const o = {}; h.forEach((k, i) => { o[k] = r[i]; }); return o; }); };
+  const why = {};
+  tab('투표').forEach(x => { if (x.vote === '참여') why[x.bidId] = '참여'; });
+  tab('관심').forEach(x => { if (!why[x.bidId]) why[x.bidId] = '관심'; });
+  const d = (x, f) => x instanceof Date ? kstFmt_(x, f) : String(x == null ? '' : x).trim();
+  const old = kstFmt_(new Date(Date.now() - 14 * 864e5), 'yyyy-MM-dd');
+  let added = 0;
+  tab('공고').forEach(b => {
+    const no = d(b.no), owner = d(b.owner);
+    if (d(b.kind) !== '입찰공고' || !no || (!why[b.id] && !owner) || W.some(w => w.no === no)) return;
+    const close = d(b.close, 'yyyy-MM-dd').slice(0, 10), tm = d(b.closeTime, 'HH:mm').replace(/^(\d):/, '0$1:');
+    if (!close || close < old) return;
+    const dt = close + ' ' + (tm || '23:59');
+    W.unshift({ no: no, ord: '', name: d(b.title), org: d(b.org), demand: d(b.demand), opengDt: dt, closeDt: dt, price: Number(d(b.budget)) || 0,
+      kind: 'Servc', urgent: false, url: d(b.url), info: [], status: '대기', addedAt: now_(), lead: '', from: '올포오션 ' + (why[b.id] || '담당') });
+    added++;
+  });
+  if (added) console.log('올포오션에서 감시 ' + added + '건 추가');
+  return added;
+}
 function removeWatch_(no) { writeWatches_(watches_().filter(w => w.no !== no)); }
 
 function results_(limit) {
@@ -661,6 +690,8 @@ function check_(force) {
     // 2) 안전망: 감시 공고 중 개찰 시각이 지난 것 (30분마다)
     const lastSweep = Number(P.getProperty('lastSweep') || 0);
     if (force || now - lastSweep >= 30 * 60e3) {
+      // 올포오션에서 참여·관심·담당인 입찰공고를 감시에 더한다 (같은 잠금 안이라 감시 목록이 엇갈리지 않는다)
+      try { if (oceanSync_(W)) writeWatches_(W); } catch (e) { console.warn('올포오션 감시 가져오기 실패: ' + e); }
       const old = fmt_(new Date(now - 14 * 864e5));
       W.filter(w => { const o = String(w.opengDt || '').replace(/\D/g, '').slice(0, 12); return w.status === '대기' && (!o || (o <= fmt_(now) && o >= old)); })
         .forEach(w => {
