@@ -398,12 +398,18 @@ const AppKit = (() => {
       // 개찰알림: 사용자 아이폰(홈 화면 앱, 상태바 default)에서 raw 가 상태바 높이만큼 잡혀 탭바가 화면 밖으로 밀렸다.
       // 보정을 끄고 실제 보이는 높이(innerHeight)만 쓴다. 혹시 아래에 띠가 남아도 html 배경이 탭바 색이라 이어져 보인다.
       gap = 0; void raw;
-      root.style.setProperty('--app-h', (innerHeight + gap) + 'px');
+      if (gap) root.style.setProperty('--app-h', (innerHeight + gap) + 'px'); else root.style.removeProperty('--app-h');   // 보정이 없으면 CSS 100% 가 실제 화면 높이를 스스로 따라간다(아이폰이 resize 를 빠뜨려도 안 잘림)
       root.classList.toggle('standalone', standalone());
     };
     set();
     addEventListener('resize', set);
     addEventListener('orientationchange', () => setTimeout(set, 300));
+    /* 하단 메뉴 잘림(2026-12): 아이폰 홈 화면 앱은 앱 복귀·키보드 닫힘 뒤 크기 알림을 빠뜨리거나 화면을 밀린 채 둔다 → 다시 재고 밀림을 0으로 */
+    const settle = () => { set(); if (scrollY || root.scrollTop || document.body.scrollTop) { scrollTo(0, 0); root.scrollTop = 0; document.body.scrollTop = 0; } };
+    const later = () => [60, 400, 1000].forEach(ms => setTimeout(settle, ms));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) later(); });
+    addEventListener('pageshow', later);
+    document.addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if (!a || !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) settle(); }, 300));
   }
 
   /* ── 2. 로딩 ── */
@@ -648,7 +654,7 @@ const AppKit = (() => {
 })();
 </script>
 <script>
-const BUILD = '1796517962';            // version.txt 와 같은 숫자 — bump_version.py 가 함께 바꾼다
+const BUILD = '1796519426';            // version.txt 와 같은 숫자 — bump_version.py 가 함께 바꾼다
 AppKit.fixViewport();
 AppKit.autoUpdate(BUILD);
 AppKit.showErrors(BUILD);
