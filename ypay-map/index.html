@@ -183,10 +183,26 @@ button{touch-action:manipulation}
 #mapv{flex:1 1 auto;min-height:0;position:relative;display:flex;flex-direction:column}
 #mapv[hidden]{display:none}
 #map{flex:1;min-height:0;position:relative;z-index:0;background:color-mix(in srgb,var(--accent) 8%,var(--bg))}
-.mapmsg{position:absolute;inset:0;display:grid;place-items:start center;padding:16px 16px 0;z-index:2;background:var(--bg);overflow-y:auto}
 #mapv.nomap .fab,#mapv.nomap #strip{display:none}
+/* 키 입력 첫 화면 (사용자 선택 C안): 흐린 지도 그림 + 아래 시트, 붙여넣기 버튼 */
+.mapmsg{position:absolute;inset:0;z-index:2;overflow:hidden}
+.mk-bg{position:absolute;inset:0;background:radial-gradient(circle at 20% 52%,#e8590c33 0 22px,transparent 23px),radial-gradient(circle at 72% 45%,#2f9e4433 0 18px,transparent 19px),radial-gradient(circle at 55% 64%,#1971c233 0 26px,transparent 27px),radial-gradient(circle at 30% 74%,#d6336c33 0 16px,transparent 17px),radial-gradient(circle at 84% 66%,#6741d933 0 20px,transparent 21px),
+  repeating-linear-gradient(0deg,transparent 0 63px,rgba(120,140,160,.14) 63px 64px),repeating-linear-gradient(90deg,transparent 0 63px,rgba(120,140,160,.14) 63px 64px),color-mix(in srgb,var(--accent) 8%,var(--bg))}
+.mk-sh{position:absolute;left:0;right:0;bottom:0;max-height:calc(100% - var(--fh,0px) - 8px);overflow-y:auto;background:var(--solid);border-radius:22px 22px 0 0;
+  box-shadow:0 -6px 24px rgba(0,0,0,.14);padding:10px max(18px,var(--sar)) 18px max(18px,var(--sal))}
+.mk-sh::before{content:"";display:block;width:40px;height:5px;border-radius:9px;margin:0 auto 12px;background:color-mix(in srgb,var(--ink) 18%,transparent)}
+.mk-sh h2{margin:0;font-size:18px}
+.mk-sh p{margin:4px 0 12px;color:var(--muted);font-size:13.5px;line-height:1.5;word-break:keep-all}
+.mk-sh p code{background:var(--chip);padding:1px 5px;border-radius:5px;font-size:12.5px;overflow-wrap:anywhere}
+.mk-sh .warn{color:#e8590c;font-weight:700}
+.mk-in{display:flex;gap:8px}
+.mk-in input{flex:1;min-width:0;height:46px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);padding:0 12px;outline:none}
+.mk-in input:focus{border-color:var(--accent)}
+.mk-in button{flex:none;height:46px;border:0;border-radius:12px;background:var(--chip);color:var(--top-ink);font:inherit;font-weight:800;padding:0 14px;cursor:pointer}
+.mk-sh .btn{height:46px}
+.mk-ft{display:flex;justify-content:space-between;margin-top:12px}
+.mk-ft button{border:0;background:none;color:var(--accent);font:inherit;font-size:13.5px;font-weight:700;padding:4px 0;cursor:pointer}
 .mapmsg[hidden]{display:none}
-.mapmsg .card{max-width:420px;width:100%}
 .fab{position:absolute;right:max(12px,var(--sar));z-index:3;width:44px;height:44px;border-radius:14px;border:1px solid var(--line);background:var(--solid);color:var(--ink);
   display:grid;place-items:center;box-shadow:0 4px 14px rgba(0,0,0,.14);cursor:pointer}
 .fab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -315,7 +331,6 @@ button{touch-action:manipulation}
 .sc:nth-child(n+4){display:none}
 .sc .ci{width:32px;height:32px}
 .sc.none{border-top:1px solid var(--line);padding:16px}
-.mapmsg{padding-top:calc(var(--fh,0px) + 12px)}
 /* 목록 탭에서는 떠 있는 거르기 줄 뒤로 글이 비치지 않게 바탕을 채운다 */
 body:not([data-view="map"]) #fbar{background:var(--bg);box-shadow:0 1px 0 var(--line);padding-bottom:8px}
 </style>
@@ -663,7 +678,7 @@ const AppKit = (() => {
 </script>
 <script src="config.js"></script>
 <script>
-const BUILD = '1797722943';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
+const BUILD = '1797723088';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
 AppKit.fixViewport({ gap: false });
 AppKit.autoUpdate(BUILD);
 AppKit.showErrors(BUILD);
@@ -780,11 +795,13 @@ const M = (() => {
   let map = null, K = null, clus = null, state = 'idle', selOv = null, meOv = null, idleTm = 0;
   const markers = [], imgs = [];
   const msg = html => { const m = $('#mapmsg'); m.hidden = !html; m.innerHTML = html || ''; $('#mapv').classList.toggle('nomap', !!html); };
-  const keyCard = why => `<div class="card"><h2>${why}</h2>
-    <p class="ak-center">카카오 개발자 콘솔에서 받은 <b>JavaScript 키</b>를 넣으면 지도가 보여요. 그동안에도 <b>주변 목록</b>은 쓸 수 있어요.</p>
-    <label for="kk2">카카오맵 JavaScript 키</label><input id="kk2" type="text" autocomplete="off" spellcheck="false" placeholder="예: 0a1b2c3d…" value="${esc(kakaoKey())}">
+  const keyCard = (why, fail) => `<div class="mk-bg"></div><div class="mk-sh">
+    <h2>${why}</h2>
+    <p>${fail ? `<span class="warn">키가 맞는지</span>, 카카오 개발자 콘솔 <b>플랫폼 → Web</b>에 이 앱 주소 <code>${esc(location.origin)}</code> 가 등록돼 있는지, <b>카카오맵 사용</b>이 켜져 있는지 확인해 주세요.`
+      : '키를 넣으면 이 자리에 가맹점 지도가 보여요. 키는 이 휴대폰에만 저장돼요.'}</p>
+    <div class="mk-in"><input id="kk2" type="text" autocomplete="off" spellcheck="false" placeholder="JavaScript 키" value="${esc(kakaoKey())}"><button type="button" data-paste="#kk2">붙여넣기</button></div>
     <button class="btn" type="button" data-savekey="#kk2">저장하고 지도 열기</button>
-    <button class="btn sub" type="button" data-tabgo="set">발급 방법 보기</button></div>`;
+    <div class="mk-ft"><button type="button" data-tabgo="set">키 받는 방법</button><button type="button" data-tabgo="list">주변 목록 먼저 보기 ›</button></div></div>`;
 
   function load() {
     return new Promise(ok => {
@@ -801,10 +818,10 @@ const M = (() => {
   }
   async function init() {
     if (state === 'loading' || state === 'ready') return;
-    if (!kakaoKey()) { state = 'nokey'; msg(keyCard('지도를 쓰려면 카카오맵 키가 필요해요')); return; }
+    if (!kakaoKey()) { state = 'nokey'; msg(keyCard('카카오맵 키를 넣어 주세요')); return; }
     state = 'loading'; msg('');
     const ok = await load();
-    if (!ok) { state = 'fail'; msg(keyCard('카카오맵을 불러오지 못했어요') .replace('<p class="ak-center">', '<p class="ak-center">키가 맞는지, 카카오 개발자 콘솔 <b>플랫폼 → Web</b>에 이 앱 주소(<code>' + esc(location.origin) + '</code>)가 등록돼 있는지 확인해 주세요. ')); return; }
+    if (!ok) { state = 'fail'; msg(keyCard('카카오맵을 불러오지 못했어요', true)); return; }
     K = kakao.maps;
     const v = LS.get('view', null);
     map = new K.Map($('#map'), { center: new K.LatLng(v?.lat || HOME.lat, v?.lng || HOME.lng), level: v?.lv || 4 });
@@ -1056,6 +1073,14 @@ document.addEventListener('click', e => {
   if (tg) { tabs.go(tg.dataset.tabgo); return; }
   const cp = t.closest('[data-copy]');
   if (cp) { AppKit.copy(cp.dataset.copy); AppKit.toast('주소를 복사했어요'); return; }
+  const ps = t.closest('[data-paste]');
+  if (ps) {
+    const inp = $(ps.dataset.paste);
+    (navigator.clipboard?.readText ? navigator.clipboard.readText() : Promise.reject())
+      .then(v => { v = (v || '').trim(); if (!v) throw 0; inp.value = v; AppKit.toast('붙여 넣었어요. 저장을 눌러 주세요'); })
+      .catch(() => { inp.focus(); AppKit.toast('입력칸을 길게 눌러 붙여 넣어 주세요'); });
+    return;
+  }
   const sk = t.closest('[data-savekey]');
   if (sk) {
     const v = ($(sk.dataset.savekey)?.value || '').trim();
