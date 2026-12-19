@@ -2,7 +2,7 @@
 
 경기지역화폐 **용인 와이페이** 가맹점을 지도에서 업종별로 찾는 휴대폰 웹앱(PWA)이에요. 홈 화면에 추가해서 앱처럼 써요.
 
-- 주소: `https://friese8807.github.io/g2b/ypay-map/` (GitHub Pages, 저장소 기본 브랜치)
+- 주소: `https://friese8807.github.io/g2b/ypay-map/` (GitHub Pages — `main` 브랜치에서 나감)
 - 기본 위치: 기흥역 일대
 
 ## 할 수 있는 것
