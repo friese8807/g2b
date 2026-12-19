@@ -231,7 +231,12 @@ button{touch-action:manipulation}
   animation:ring 1.4s ease-out infinite;pointer-events:none}
 @keyframes ring{0%{transform:scale(.7);opacity:1}100%{transform:scale(1.25);opacity:.25}}
 .cl-in{display:block;width:100%;height:100%;border-radius:50%;background:#fff;color:#1f2a36;font:800 14px/1 -apple-system,BlinkMacSystemFont,sans-serif;display:grid;place-items:center;font-variant-numeric:tabular-nums}
-.me{width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#1c7ed6;border:3px solid #fff;box-shadow:0 0 0 6px rgba(28,126,214,.25);pointer-events:none}
+/* 내 위치 (사용자 선택 B안): 파란 점 + 퍼지는 고리 + 연한 주변 원(크기는 고정, 정확도 아님) */
+.me{position:relative;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#1c7ed6;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3);pointer-events:none}
+.me::before{content:"";position:absolute;left:50%;top:50%;width:110px;height:110px;margin:-55px 0 0 -55px;border-radius:50%;background:rgba(28,126,214,.12);border:1px solid rgba(28,126,214,.35)}
+.me::after{content:"";position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;border:3px solid #1c7ed6;box-sizing:border-box;animation:mepulse 1.8s ease-out infinite}
+@keyframes mepulse{0%{transform:scale(1);opacity:.9}100%{transform:scale(3.2);opacity:0}}
+@media (prefers-reduced-motion:reduce){.me::after{animation:none;transform:scale(2.2);opacity:.45}}
 
 /* 목록 */
 .lhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:6px 2px 8px;font-size:13px;color:var(--muted)}
@@ -679,7 +684,7 @@ const AppKit = (() => {
 </script>
 <script src="config.js"></script>
 <script>
-const BUILD = '1797723844';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
+const BUILD = '1797723964';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
 AppKit.fixViewport({ gap: false });
 AppKit.autoUpdate(BUILD);
 AppKit.showErrors(BUILD);
