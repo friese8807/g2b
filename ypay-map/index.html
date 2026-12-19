@@ -229,26 +229,28 @@ button{touch-action:manipulation}
 .li .dist{grid-row:1/span 2;grid-column:3;font-weight:800;font-size:13.5px;color:var(--accent);font-variant-numeric:tabular-nums}
 .more{text-align:center;color:var(--muted);font-size:12.5px;padding:12px}
 
-/* 상세 카드 (시트) */
-.dt-tag{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);font-weight:600}
-.dt-tag .ci{width:26px;height:26px}
-.dt-name{font-size:21px;font-weight:800;margin:6px 0 10px;line-height:1.3;word-break:keep-all;overflow-wrap:anywhere}
-.facts{display:grid;grid-template-columns:4.2em 1fr;border-top:2px solid var(--accent);border-radius:2px;margin-bottom:12px}
-.facts dt,.facts dd{margin:0;padding:9px 8px;border-bottom:1px solid var(--line);font-size:14px;line-height:1.45}
-.facts dt{color:var(--muted);font-weight:700;background:color-mix(in srgb,var(--accent) 6%,transparent);white-space:nowrap}
-.facts dd{overflow-wrap:anywhere}
-.facts dd small{display:block;color:var(--muted);font-size:12.5px}
-.facts .copy{border:0;background:none;color:var(--accent);font:inherit;font-size:12.5px;font-weight:700;padding:0;margin-left:6px;cursor:pointer}
-.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.act{display:flex;align-items:center;justify-content:center;gap:7px;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--solid);
-  color:var(--ink);font:inherit;font-size:14px;font-weight:700;text-decoration:none;padding:6px 8px;text-align:center;line-height:1.2}
-.act svg{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.act.main{background:var(--accent);border-color:var(--accent);color:var(--on-accent);grid-column:1/-1}
-.act.off{opacity:.45;pointer-events:none}
-.act .s{font-size:11px;font-weight:600;color:var(--muted);display:block}
-.act.kakao{background:#fee500;border-color:#fee500;color:#191919}
-.act.naver{background:#03c75a;border-color:#03c75a;color:#fff}
-.act.naver .s,.act.kakao .s{color:inherit;opacity:.75}
+/* 상세 카드 (시트, 사용자 선택 C안): 머리 → 주소·전화 칸 → 큰 버튼 3개(전화·길찾기·예약 찾기) → 다른 앱 목록 */
+.dt-top{display:flex;gap:12px;align-items:center}
+.dt-top .ci{width:48px;height:48px;border-radius:14px}
+.dt-name{font-size:20px;font-weight:800;line-height:1.25;word-break:keep-all;overflow-wrap:anywhere}
+.dt-sub{font-size:13px;color:var(--muted);margin-top:2px}
+.dt-sub b{color:var(--accent);font-variant-numeric:tabular-nums}
+.dt-addr{margin:12px 0;padding:10px 12px;border-radius:12px;background:var(--bg);font-size:14px;line-height:1.5;display:flex;gap:8px;justify-content:space-between;align-items:start;overflow-wrap:anywhere}
+.dt-addr small{display:block;color:var(--muted);font-size:12.5px}
+.dt-addr button{flex:none;border:0;background:none;color:var(--accent);font:inherit;font-size:12.5px;font-weight:700;padding:0;cursor:pointer}
+.dt-big{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.dt-big a{display:grid;justify-items:center;gap:4px;padding:12px 4px;border-radius:14px;background:var(--accent);color:var(--on-accent);text-decoration:none;font-weight:800;font-size:14px;text-align:center}
+.dt-big a.alt{background:var(--chip);color:var(--top-ink)}
+.dt-big a.off{opacity:.45;pointer-events:none}
+.dt-big svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.dt-h{font-size:12.5px;font-weight:800;color:var(--muted);margin:16px 2px 6px}
+.dt-list{border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.dt-list a{display:flex;align-items:center;gap:10px;padding:12px 14px;border-top:1px solid var(--line);text-decoration:none;color:var(--ink);font-size:14.5px;font-weight:700}
+.dt-list a:first-child{border-top:0}
+.dt-list .lg{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;font-size:13px;font-weight:900;flex:none}
+.dt-list .tag{margin-left:auto;font-size:11px;font-weight:700;color:var(--muted);background:var(--bg);border-radius:6px;padding:2px 6px}
+.dt-list .tag.no{visibility:hidden}
+.dt-list .ch{color:var(--muted);font-size:18px}
 .lnote{margin:10px 0 2px;font-size:11.5px;color:var(--muted)}
 
 /* 설정 */
@@ -636,7 +638,7 @@ const AppKit = (() => {
 </script>
 <script src="config.js"></script>
 <script>
-const BUILD = '1797722185';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
+const BUILD = '1797722424';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
 AppKit.fixViewport({ gap: false });
 AppKit.autoUpdate(BUILD);
 AppKit.showErrors(BUILD);
@@ -931,31 +933,35 @@ const IC = {
 function openDetail(i) {
   const r = S.R[i]; if (!r) return;
   S.sel = i;
-  const c = CATS[r.cat];
-  const o = S.origin, d = r.lat && o ? fmtD(dist(o, r)) : '';
-  const place = [r.dong || r.gu, '용인'].filter(Boolean)[0];
-  const enc = encodeURIComponent;
-  const nmQ = enc(`${r.name} ${place}`);
+  const c = CATS[r.cat], o = S.origin, d = r.lat && o ? fmtD(dist(o, r)) : '';
+  const enc = encodeURIComponent, place = r.dong || r.gu || '용인', q = enc(`${r.name} ${place}`);
   const isFood = c.id === 'food' || c.id === 'cafe';
   const tel = (r.tel || '').replace(/[^\d+]/g, '');
+  const kmap = r.lat ? `https://map.kakao.com/link/map/${enc(r.name)},${r.lat},${r.lng}` : `https://map.kakao.com/link/search/${q}`;
+  const kto = r.lat ? `https://map.kakao.com/link/to/${enc(r.name)},${r.lat},${r.lng}` : '';
+  const nmap = `https://map.naver.com/p/search/${q}`;
+  const nbook = `https://m.search.naver.com/search.naver?query=${enc(`${r.name} ${place} 예약`)}`;
+  const ctab = `https://app.catchtable.co.kr/ct/search/total?keyword=${enc(r.name)}`;
+  const row = (href, lg, bg, fg, t, tag) => `<a href="${href}" target="_blank" rel="noopener"><span class="lg" style="background:${bg};color:${fg}">${lg}</span>${t}<span class="tag ${tag ? '' : 'no'}">${tag || '-'}</span><span class="ch">›</span></a>`;
+  const addr = r.road || r.lot;
   $('#detail').innerHTML = `
-    <div class="dt-tag">${icon(r.cat)}<span>${esc(c.name)} · ${esc(r.ind)}</span></div>
-    <div class="dt-name">${esc(r.name)}</div>
-    <dl class="facts">
-      <dt>주소</dt><dd>${esc(r.road || r.lot || '주소 정보 없음')}${r.road && r.lot ? `<small>지번 ${esc(r.lot.replace(/^경기도\s*/, ''))}</small>` : ''}${r.road || r.lot ? `<button class="copy" type="button" data-copy="${esc(r.road || r.lot)}">복사</button>` : ''}</dd>
-      <dt>전화</dt><dd>${r.tel ? esc(r.tel) : '<span style="color:var(--muted)">등록된 번호 없음</span>'}</dd>
-      <dt>거리</dt><dd>${d ? `${esc(o.label)}에서 <b>${d}</b>` : '좌표 정보 없음'}</dd>
-    </dl>
-    <div class="acts">
-      <a class="act main ${tel ? '' : 'off'}" href="${tel ? 'tel:' + esc(tel) : '#'}">${ico(IC.tel)}${tel ? '전화 걸기' : '전화번호 없음'}</a>
-      ${r.lat ? `<a class="act kakao" href="https://map.kakao.com/link/map/${enc(r.name)},${r.lat},${r.lng}" target="_blank" rel="noopener">${ico(IC.pin)}<span>카카오맵 보기</span></a>
-      <a class="act kakao" href="https://map.kakao.com/link/to/${enc(r.name)},${r.lat},${r.lng}" target="_blank" rel="noopener">${ico(IC.route)}<span>길찾기</span></a>`
-      : `<a class="act kakao" href="https://map.kakao.com/link/search/${nmQ}" target="_blank" rel="noopener">${ico(IC.search)}<span>카카오맵 검색</span></a><span></span>`}
-      <a class="act naver" href="https://map.naver.com/p/search/${nmQ}" target="_blank" rel="noopener">${ico(IC.search)}<span>네이버 지도<span class="s">검색 링크</span></span></a>
-      <a class="act naver" href="https://m.search.naver.com/search.naver?query=${enc(`${r.name} ${place} 예약`)}" target="_blank" rel="noopener">${ico(IC.cal)}<span>네이버 예약<span class="s">검색 링크</span></span></a>
-      ${isFood ? `<a class="act" style="grid-column:1/-1" href="https://app.catchtable.co.kr/ct/search/total?keyword=${enc(r.name)}" target="_blank" rel="noopener">${ico(IC.cal)}<span>캐치테이블에서 찾기<span class="s">검색 링크</span></span></a>` : ''}
+    <div class="dt-top">${icon(r.cat)}<div><div class="dt-name">${esc(r.name)}</div>
+      <div class="dt-sub">${esc(c.name)} · ${esc(r.ind)}${r.dong ? ' · ' + esc(r.dong) : ''}</div>
+      <div class="dt-sub">${d ? `${esc(o.label)}에서 <b>${d}</b>` : '좌표 정보 없음'}</div></div></div>
+    <div class="dt-addr"><span>${esc(addr || '주소 정보 없음')}${r.road && r.lot ? `<small>지번 ${esc(r.lot.replace(/^경기도\s*/, ''))}</small>` : ''}
+      <small>${r.tel ? '☎ ' + esc(r.tel) : '등록된 전화번호 없음'}</small></span>${addr ? `<button type="button" data-copy="${esc(addr)}">복사</button>` : ''}</div>
+    <div class="dt-big">
+      <a class="${tel ? '' : 'off'}" href="${tel ? 'tel:' + esc(tel) : '#'}">${ico(IC.tel)}${tel ? '전화' : '번호 없음'}</a>
+      <a class="alt ${kto ? '' : 'off'}" href="${kto || '#'}" target="_blank" rel="noopener">${ico(IC.route)}길찾기</a>
+      <a class="alt" href="${isFood ? ctab : nbook}" target="_blank" rel="noopener">${ico(IC.cal)}예약 찾기</a></div>
+    <div class="dt-h">다른 앱에서 보기</div>
+    <div class="dt-list">
+      ${row(kmap, 'K', '#fee500', '#191919', r.lat ? '카카오맵에서 보기' : '카카오맵에서 찾기', r.lat ? '' : '검색')}
+      ${row(nmap, 'N', '#03c75a', '#fff', '네이버 지도', '검색')}
+      ${row(nbook, 'N', '#03c75a', '#fff', '네이버 예약', '검색')}
+      ${isFood ? row(ctab, 'C', '#ff5a1f', '#fff', '캐치테이블', '검색') : ''}
     </div>
-    <p class="lnote ak-center">네이버·캐치테이블은 가게별 예약 주소를 알 수 없어 검색 결과로 연결돼요. 예약을 받지 않는 가게도 있어요.</p>`;
+    <p class="lnote ak-center">'검색'은 가게별 예약 페이지 주소를 알 수 없어 상호·동네로 검색한 결과로 열려요. 예약 찾기는 ${isFood ? '캐치테이블' : '네이버 예약'} 검색이에요.</p>`;
   sheet.open();
   M.select(i);
   if (M.ready && r.lat) { const b = M.bounds(); if (b && !inB(b, r)) M.go(r); }
