@@ -679,7 +679,7 @@ const AppKit = (() => {
 </script>
 <script src="config.js"></script>
 <script>
-const BUILD = '1797723246';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
+const BUILD = '1797723844';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
 AppKit.fixViewport({ gap: false });
 AppKit.autoUpdate(BUILD);
 AppKit.showErrors(BUILD);
@@ -857,10 +857,11 @@ const M = (() => {
       el.innerHTML = `<span class="cl-in">${n.toLocaleString()}</span>`;
     }
   }
+  /* 업종 핀 (사용자 선택 C안): 흰 물방울에 업종 색 테두리·아이콘 */
   function pinSvg(ci) {
     const c = CATS[ci];
-    const s = `<svg xmlns="http://www.w3.org/2000/svg" width="30" height="37" viewBox="0 0 30 37"><path d="M15 36s-13-12.2-13-21.3A13 13 0 0 1 28 14.7C28 23.8 15 36 15 36z" fill="${c.c}" stroke="#fff" stroke-width="2"/>`
-      + `<g transform="translate(7 6.5) scale(.667)" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="${c.p}"/></g></svg>`;
+    const s = `<svg xmlns="http://www.w3.org/2000/svg" width="30" height="37" viewBox="0 0 30 37"><path d="M15 36s-13-12.2-13-21.3A13 13 0 0 1 28 14.7C28 23.8 15 36 15 36z" fill="#fff" stroke="${c.c}" stroke-width="2.6"/>`
+      + `<g transform="translate(7 6.5) scale(.667)" fill="none" stroke="${c.c}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="${c.p}"/></g></svg>`;
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
   }
   function marker(i) {
