@@ -317,7 +317,7 @@ button{touch-action:manipulation}
 .sc.none{border-top:1px solid var(--line);padding:16px}
 .mapmsg{padding-top:calc(var(--fh,0px) + 12px)}
 /* 목록 탭에서는 떠 있는 거르기 줄 뒤로 글이 비치지 않게 바탕을 채운다 */
-body:not([data-tab="map"]) #fbar{background:var(--bg);box-shadow:0 1px 0 var(--line);padding-bottom:8px}
+body:not([data-view="map"]) #fbar{background:var(--bg);box-shadow:0 1px 0 var(--line);padding-bottom:8px}
 </style>
 </head>
 <body>
@@ -663,7 +663,7 @@ const AppKit = (() => {
 </script>
 <script src="config.js"></script>
 <script>
-const BUILD = '1797722783';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
+const BUILD = '1797722943';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
 AppKit.fixViewport({ gap: false });
 AppKit.autoUpdate(BUILD);
 AppKit.showErrors(BUILD);
@@ -1020,7 +1020,7 @@ tabs = AppKit.tabs({
   ids: ['map', 'list', 'set'], remember: 'ypay-map.tab',
   render(id) {
     const isMap = id === 'map';
-    document.body.dataset.tab = id;
+    document.body.dataset.view = id;
     $('#mapv').hidden = !isMap; $('#sc').hidden = isMap; $('#fbar').hidden = id === 'set';
     if (isMap) { M.init(); setTimeout(() => { M.relayout(); drawStrip(); }, 0); }
     if (id === 'list') { if (!M.ready) updateNear(); drawList(); }
