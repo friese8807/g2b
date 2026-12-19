@@ -230,6 +230,7 @@ button{touch-action:manipulation}
 .selring{width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:3px solid var(--accent);background:color-mix(in srgb,var(--accent) 20%,transparent);
   animation:ring 1.4s ease-out infinite;pointer-events:none}
 @keyframes ring{0%{transform:scale(.7);opacity:1}100%{transform:scale(1.25);opacity:.25}}
+.cl-in{display:block;width:100%;height:100%;border-radius:50%;background:#fff;color:#1f2a36;font:800 14px/1 -apple-system,BlinkMacSystemFont,sans-serif;display:grid;place-items:center;font-variant-numeric:tabular-nums}
 .me{width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#1c7ed6;border:3px solid #fff;box-shadow:0 0 0 6px rgba(28,126,214,.25);pointer-events:none}
 
 /* 목록 */
@@ -678,7 +679,7 @@ const AppKit = (() => {
 </script>
 <script src="config.js"></script>
 <script>
-const BUILD = '1797723088';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
+const BUILD = '1797723246';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
 AppKit.fixViewport({ gap: false });
 AppKit.autoUpdate(BUILD);
 AppKit.showErrors(BUILD);
@@ -828,6 +829,7 @@ const M = (() => {
     map.setMaxLevel(11);
     clus = new K.MarkerClusterer({ map, averageCenter: true, minLevel: 5, gridSize: 64, minClusterSize: 3, disableClickZoom: false,
       calculator: [20, 100, 500], styles: [20, 100, 500, 0].map((_, i) => clusterStyle(i)) });
+    K.event.addListener(clus, 'clustered', donut);
     CATS.forEach((c, i) => { imgs[i] = new K.MarkerImage(pinSvg(i), new K.Size(30, 37), { offset: new K.Point(15, 36) }); });
     K.event.addListener(map, 'idle', () => { clearTimeout(idleTm); idleTm = setTimeout(() => { const c = map.getCenter(); LS.set('view', { lat: c.getLat(), lng: c.getLng(), lv: map.getLevel() }); updateNear(); }, 120); });
     K.event.addListener(map, 'click', () => select(-1));
@@ -836,10 +838,24 @@ const M = (() => {
     if (S.my) me(S.my);
     updateNear();
   }
+  /* 마커 묶음 (사용자 선택 B안): 업종 비율 색 고리(도넛) + 가운데 흰 원에 개수.
+     크기는 styles 로 주고(카카오가 이 크기로 가운데를 맞춤), 'clustered' 때 고리 색과 가운데 원만 바꾼다.
+     이벤트가 안 오더라도 파란 원으로 보인다 */
   function clusterStyle(i) {
-    const sz = [38, 46, 54, 62][i], bg = ['#4f93c9', '#3a7fb8', '#2b6a9e', '#1f4d70'][i];
-    return { width: sz + 'px', height: sz + 'px', lineHeight: sz - 6 + 'px', background: bg, color: '#fff', textAlign: 'center', fontWeight: '800', fontSize: '14px',
-      borderRadius: '50%', border: '3px solid rgba(255,255,255,.9)', boxShadow: '0 3px 10px rgba(0,0,0,.25)' };
+    const sz = [40, 48, 56, 64][i];
+    return { width: sz + 'px', height: sz + 'px', lineHeight: sz + 'px', background: '#4f93c9', color: '#1f2a36', textAlign: 'center', fontWeight: '800', fontSize: '14px',
+      borderRadius: '50%', boxShadow: '0 3px 10px rgba(0,0,0,.25)', boxSizing: 'border-box', padding: '7px' };
+  }
+  function donut(cs) {
+    for (const cl of cs) {
+      const el = cl.getClusterMarker()?.getContent?.(); if (!el || !el.style) continue;
+      const ms = cl.getMarkers(), n = ms.length, cnt = new Array(CATS.length).fill(0);
+      ms.forEach(m => { if (m.__i != null) cnt[S.R[m.__i].cat]++; });
+      let acc = 0; const parts = [];
+      cnt.forEach((c, k) => { if (!c) return; parts.push(`${CATS[k].c} ${acc / n * 360}deg ${(acc + c) / n * 360}deg`); acc += c; });
+      if (parts.length) el.style.background = `conic-gradient(${parts.join(',')})`;
+      el.innerHTML = `<span class="cl-in">${n.toLocaleString()}</span>`;
+    }
   }
   function pinSvg(ci) {
     const c = CATS[ci];
@@ -851,6 +867,7 @@ const M = (() => {
     if (markers[i]) return markers[i];
     const r = S.R[i];
     const m = new K.Marker({ position: new K.LatLng(r.lat, r.lng), image: imgs[r.cat], title: r.name });
+    m.__i = i;   // 묶음 도넛에서 업종을 세려고
     K.event.addListener(m, 'click', () => openDetail(i));
     return (markers[i] = m);
   }
