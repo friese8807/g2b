@@ -11,9 +11,9 @@
 <meta name="description" content="용인 와이페이(경기지역화폐) 가맹점을 지도에서 업종별로 찾기">
 <meta name="theme-color" content="#d6e9f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#16293a" media="(prefers-color-scheme: dark)">
-<link rel="apple-touch-icon" sizes="180x180" href="icon-180-v1.png">
-<link rel="icon" type="image/png" sizes="192x192" href="icon-192-v1.png">
-<link rel="manifest" href="manifest.webmanifest?v=1">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180-v2.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192-v2.png">
+<link rel="manifest" href="manifest.webmanifest?v=2">
 <style>
 /* ═══ app-kit.css — 모바일 웹앱 공통 (화면 채우기 · 로딩 · 스와이프 · 시트) ═══
    색은 :root 의 토큰만 바꿔서 앱마다 맞춘다. --solid 는 탭바/하단 띠 색이며 html 배경과 같아야 한다. */
@@ -294,7 +294,7 @@ details.help code{background:var(--chip);padding:1px 5px;border-radius:5px;font-
 </style>
 </head>
 <body>
-<div class="ak-boot"><div><img src="icon-180-v1.png" alt=""><p>가맹점 지도를 불러오는 중…</p></div></div>
+<div class="ak-boot"><div><img src="icon-180-v2.png" alt=""><p>가맹점 지도를 불러오는 중…</p></div></div>
 
 <header class="ak-top">
   <h1><svg class="ak-ic" viewBox="0 0 24 24"><path d="M12 21s-6.5-6.2-6.5-11.2A6.5 6.5 0 0 1 18.5 9.8C18.5 14.8 12 21 12 21z"/><circle cx="12" cy="9.8" r="2.4"/></svg>용인 와이페이 지도</h1>
@@ -636,7 +636,7 @@ const AppKit = (() => {
 </script>
 <script src="config.js"></script>
 <script>
-const BUILD = '1797722085';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
+const BUILD = '1797722185';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
 AppKit.fixViewport({ gap: false });
 AppKit.autoUpdate(BUILD);
 AppKit.showErrors(BUILD);

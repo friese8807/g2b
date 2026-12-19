@@ -1,6 +1,6 @@
 // 서비스 워커 — 네트워크 우선, 실패하면 캐시 (오프라인에서도 앱이 열리게). 외부 API 는 건드리지 않는다.
-const CACHE = 'ypay-map-1797722085';   // scripts/bump_version.py 가 숫자를 바꾼다
-const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icon-192-v1.png', 'icon-180-v1.png', 'data/sample.json'];
+const CACHE = 'ypay-map-1797722185';   // scripts/bump_version.py 가 숫자를 바꾼다
+const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icon-192-v2.png', 'icon-180-v2.png', 'data/sample.json'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

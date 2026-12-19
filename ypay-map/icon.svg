@@ -1,9 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6fb2e3"/><stop offset="1" stop-color="#3a7fb8"/></linearGradient></defs>
-<rect width="512" height="512" fill="url(#g)"/>
-<path d="M96 360l90-40 140 40 90-40v-150l-90 40-140-40-90 40z" fill="#ffffff" opacity=".22"/>
-<path d="M256 96c-62 0-110 48-110 108 0 80 110 196 110 196s110-116 110-196c0-60-48-108-110-108z" fill="#ffffff"/>
-<circle cx="256" cy="204" r="54" fill="#f4b740"/>
-<circle cx="256" cy="204" r="38" fill="none" stroke="#ffffff" stroke-width="10" opacity=".85"/>
-<ellipse cx="256" cy="412" rx="62" ry="14" fill="#1f4d70" opacity=".25"/>
+<rect width="512" height="512" fill="#f3f8fc"/>
+<path d="M0 330 L512 250 V512 H0z" fill="#d6e9f7"/>
+<path d="M-20 200 L540 120" stroke="#ffffff" stroke-width="34"/>
+<path d="M150 -20 L260 540" stroke="#ffffff" stroke-width="28"/>
+<path d="M-20 420 L540 360" stroke="#ffffff" stroke-width="22"/>
+<g stroke="#fff" stroke-width="10">
+<path d="M170 300s-62-58-62-102a62 62 0 0 1 124 0c0 44-62 102-62 102z" fill="#e8590c"/>
+<path d="M350 250s-62-58-62-102a62 62 0 0 1 124 0c0 44-62 102-62 102z" fill="#2f9e44"/>
+<path d="M270 420s-72-66-72-118a72 72 0 0 1 144 0c0 52-72 118-72 118z" fill="#1971c2"/>
+</g>
+<circle cx="170" cy="196" r="20" fill="#fff"/><circle cx="350" cy="146" r="20" fill="#fff"/><circle cx="270" cy="300" r="24" fill="#fff"/>
 </svg>

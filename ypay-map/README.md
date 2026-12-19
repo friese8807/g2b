@@ -75,7 +75,7 @@ GG_API_KEY=인증키 node ypay-map/tools/fetch_ypay.mjs          # Node 18+, 패
 | `data/yongin.json` | 실제 자료 (Actions가 만듦) |
 | `tools/fetch_ypay.mjs` | 경기데이터드림 수집 스크립트 |
 | `tools/make_sample.py` | 예시 자료 만들기 |
-| `manifest.webmanifest`, `sw.js`, `version.txt`, `icon-*-v1.png` | 홈 화면 앱(PWA) 구성 |
+| `manifest.webmanifest`, `sw.js`, `version.txt`, `icon-*-v2.png` | 홈 화면 앱(PWA) 구성 |
 | `../.github/workflows/ypay-data.yml` | 매달 자료 받기 |
 
 ## 배포할 때
