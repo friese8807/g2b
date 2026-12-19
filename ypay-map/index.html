@@ -270,12 +270,27 @@ button{touch-action:manipulation}
 .card input:focus{border-color:var(--accent)}
 .btn{display:block;width:100%;border:0;border-radius:12px;background:var(--accent);color:var(--on-accent);font:inherit;font-weight:700;padding:12px;margin-top:10px;cursor:pointer}
 .btn.sub{background:var(--chip);color:var(--top-ink)}
-.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:14px}
-.kv dt{color:var(--muted)}.kv dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-details.help{margin-top:10px;font-size:13.5px;line-height:1.6;color:var(--muted)}
-details.help summary{cursor:pointer;font-weight:700;color:var(--top-ink)}
-details.help ol{padding-left:20px;margin:8px 0 0}
-details.help code{background:var(--chip);padding:1px 5px;border-radius:5px;font-size:12.5px;overflow-wrap:anywhere}
+/* 설정: 아이폰 설정식 묶음 목록 (사용자 선택 B안) — 줄을 누르면 펼쳐짐 */
+.gh{font-size:12.5px;font-weight:800;color:var(--muted);margin:16px 6px 6px}
+.gh.first{margin-top:2px}
+.grp{background:var(--solid);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.grp>.r,.grp>details>summary{display:flex;align-items:center;gap:12px;padding:12px 14px;border-top:1px solid var(--line);font-size:15px;list-style:none;cursor:pointer}
+.grp>.r:first-child,.grp>details:first-child>summary{border-top:0}
+.grp>.r{cursor:default}
+.grp summary::-webkit-details-marker{display:none}
+.grp .ri{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;color:#fff;flex:none}
+.grp .ri svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.grp .rv{margin-left:auto;color:var(--muted);font-size:14px;text-align:right;font-variant-numeric:tabular-nums;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grp .rv.ok{color:#2f9e44;font-weight:700}.grp .rv.no{color:#e8590c;font-weight:700}
+.grp .chev{color:var(--muted);font-size:18px;transition:transform .2s;flex:none}
+.grp .ri+.chev{margin-left:auto}
+.grp details[open] .chev{transform:rotate(90deg)}
+.grp .in{padding:0 14px 14px;font-size:13.5px;color:var(--muted);line-height:1.6}
+.grp .in input{width:100%;height:42px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);padding:0 12px;outline:none}
+.grp .in input:focus{border-color:var(--accent)}
+.grp .in ol{padding-left:20px;margin:4px 0 0}
+.grp .in code{background:var(--chip);padding:1px 5px;border-radius:5px;font-size:12.5px;overflow-wrap:anywhere}
+.gnote{font-size:12.5px;color:var(--muted);line-height:1.55;margin:6px 8px 0}
 .legend{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;font-size:13.5px}
 .legend span{display:flex;align-items:center;gap:7px}
 .legend .ci{width:24px;height:24px}
@@ -648,7 +663,7 @@ const AppKit = (() => {
 </script>
 <script src="config.js"></script>
 <script>
-const BUILD = '1797722625';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
+const BUILD = '1797722783';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
 AppKit.fixViewport({ gap: false });
 AppKit.autoUpdate(BUILD);
 AppKit.showErrors(BUILD);
@@ -918,32 +933,37 @@ function drawList() {
   sc.innerHTML = h;
   sc.scrollTop = top;
 }
+const ri = (bg, d) => `<span class="ri" style="background:${bg}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg></span>`;
 function drawSet() {
-  const d = S.meta || {}, key = kakaoKey();
+  const d = S.meta || {}, key = kakaoKey(), real = d.n && !d.sample;
   const masked = key ? key.slice(0, 4) + '••••••' + key.slice(-4) : '';
+  const head = (ic, t, v, cls = '') => `<summary>${ic}${t}${v != null ? `<span class="rv ${cls}">${v}</span>` : ''}<span class="chev">›</span></summary>`;
+  const line = (ic, t, v, cls = '') => `<div class="r">${ic}${t}<span class="rv ${cls}">${v}</span></div>`;
   $('#sc').innerHTML = `
-  <div class="card"><h2>카카오맵 키</h2>
-    <p>지도는 카카오맵 JavaScript API로 그려요. 키는 이 휴대폰에만 저장돼요.</p>
-    <label for="kk">JavaScript 키 ${key ? `<span style="font-weight:600">(지금: ${esc(masked)})</span>` : ''}</label>
-    <input id="kk" type="text" autocomplete="off" spellcheck="false" placeholder="카카오 개발자 콘솔 → 앱 키 → JavaScript 키" value="${esc(LS.get('kakaoKey', ''))}">
-    <button class="btn" type="button" data-savekey="#kk">저장하고 지도 다시 열기</button>
-    <details class="help"><summary>키 받는 방법 (처음 한 번, 5분)</summary><ol>
-      <li><code>developers.kakao.com</code> 에 카카오 계정으로 로그인 → <b>내 애플리케이션 → 애플리케이션 추가하기</b>(이름: 와이페이 지도)</li>
-      <li><b>앱 설정 → 앱 키</b>에서 <b>JavaScript 키</b>를 복사 (REST·어드민 키는 넣지 마세요)</li>
-      <li><b>앱 설정 → 플랫폼 → Web 플랫폼 등록</b>에 이 앱 주소 <code>${esc(location.origin)}</code> 를 넣고 저장</li>
-      <li><b>제품 설정 → 카카오맵</b>을 <b>사용함(ON)</b>으로 (새 앱은 꺼져 있어요)</li>
-      <li>여기에 키를 붙여 넣고 저장</li></ol></details>
-  </div>
-  <div class="card"><h2>가맹점 자료</h2>
-    <dl class="kv"><dt>자료</dt><dd>${d.sample ? '예시 자료 (실제 가맹점 아님)' : esc(d.src || '')}</dd>
-      <dt>기준일</dt><dd>${esc(d.std || '-')}</dd>
-      <dt>가맹점 수</dt><dd>${(d.n || 0).toLocaleString()}곳${d.noXY ? ` (좌표 없는 ${d.noXY.toLocaleString()}곳은 지도에서 빠져요)` : ''}</dd>
-      ${d.got ? `<dt>받은 날</dt><dd>${esc(d.got.slice(0, 10))}</dd>` : ''}</dl>
-    ${d.sample ? '<p style="margin-top:10px">실제 자료는 경기데이터드림 인증키를 등록하면 GitHub Actions가 매달 받아 와요(README 참고).</p>' : ''}
-  </div>
-  <div class="card"><h2>업종 색</h2><div class="legend">${CATS.map((c, i) => `<span>${icon(i)}${c.name}</span>`).join('')}</div></div>
-  <div class="card"><h2>바로가기 링크 안내</h2>
-    <p>카카오맵 보기·길찾기는 가맹점 좌표로 바로 열려요. 네이버 지도·네이버 예약·캐치테이블은 가게별 예약 페이지 주소를 알 수 없어서 <b>상호와 동네로 검색한 결과</b>로 연결돼요.</p></div>
+  <div class="gh first">지도</div><div class="grp">
+    <details ${key ? '' : 'open'}>${head(ri('#f4b740', 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14'), '카카오맵 키', key ? '연결됨 ' + esc(masked) : '필요해요', key ? 'ok' : 'no')}
+      <div class="in"><input id="kk" type="text" autocomplete="off" spellcheck="false" placeholder="JavaScript 키 붙여 넣기" value="${esc(LS.get('kakaoKey', ''))}">
+        <button class="btn" type="button" data-savekey="#kk">저장하고 지도 다시 열기</button>
+        <p class="ak-center" style="margin:8px 0 0;font-size:12.5px">키는 이 휴대폰에만 저장돼요.</p></div></details>
+    <details>${head(ri('#4f93c9', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8v.01M11 12h1v5h1'), '키 받는 방법', '처음 한 번, 5분')}
+      <div class="in"><ol>
+        <li><code>developers.kakao.com</code> 로그인 → <b>내 애플리케이션 → 애플리케이션 추가하기</b></li>
+        <li><b>앱 설정 → 앱 키</b>에서 <b>JavaScript 키</b> 복사 (REST·어드민 키는 넣지 마세요)</li>
+        <li><b>앱 설정 → 플랫폼 → Web</b>에 이 앱 주소 <code>${esc(location.origin)}</code> 등록</li>
+        <li><b>제품 설정 → 카카오맵</b>을 <b>사용함(ON)</b>으로</li>
+        <li>위 '카카오맵 키'에 붙여 넣고 저장</li></ol></div></details></div>
+  <div class="gh">가맹점 자료</div><div class="grp">
+    ${line(ri('#2f9e44', 'M4 6h16M4 12h16M4 18h10'), '자료', real ? '경기데이터드림' : '예시 자료', real ? '' : 'no')}
+    ${line(ri('#6741d9', 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'), '기준일', esc(d.std || '-'))}
+    ${line(ri('#e8590c', 'M12 21s-6.5-6.2-6.5-11.2A6.5 6.5 0 0 1 18.5 9.8C18.5 14.8 12 21 12 21z'), '가맹점 수', (d.n || 0).toLocaleString() + '곳')}
+    ${d.noXY ? line(ri('#868e96', 'M12 8v5M12 16v.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z'), '지도에서 빠진 곳', d.noXY.toLocaleString() + '곳 (좌표 없음)') : ''}
+    ${d.got ? line(ri('#0c8599', 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7'), '받은 날', esc(d.got.slice(0, 10))) : ''}</div>
+  ${real ? '' : '<p class="gnote">지금은 화면 확인용 예시 가맹점이에요. 경기데이터드림 인증키를 저장소 비밀값으로 넣으면 GitHub Actions가 매달 실제 자료를 받아 와요(README).</p>'}
+  <div class="gh">도움말</div><div class="grp">
+    <details>${head(ri('#d6336c', 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z'), '업종 색')}
+      <div class="in"><div class="legend">${CATS.map((c, i) => `<span>${icon(i)}${c.name}</span>`).join('')}</div></div></details>
+    <details>${head(ri('#03c75a', 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5'), '바로가기 링크')}
+      <div class="in">카카오맵 보기·길찾기는 가맹점 좌표로 바로 열려요. 네이버 지도·네이버 예약·캐치테이블은 가게별 예약 페이지 주소를 알 수 없어서 <b>상호와 동네로 검색한 결과</b>로 열려요.</div></details></div>
   <p class="diag">${AppKit.env(BUILD)}</p>`;
 }
 
