@@ -228,6 +228,14 @@ button{touch-action:manipulation}
 .li .sub{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;grid-column:2}
 .li .dist{grid-row:1/span 2;grid-column:3;font-weight:800;font-size:13.5px;color:var(--accent);font-variant-numeric:tabular-nums}
 .more{text-align:center;color:var(--muted);font-size:12.5px;padding:12px}
+/* 주변 목록 거리별 묶음 (사용자 선택 B안) */
+.g-h{display:flex;align-items:center;gap:8px;margin:14px 2px 6px;font-size:13px;font-weight:800;color:var(--top-ink)}
+.g-h.first{margin-top:4px}
+.g-h i{width:4px;height:16px;border-radius:2px;background:var(--gc)}
+.g-h span{color:var(--muted);font-weight:700;font-variant-numeric:tabular-nums}
+.sumbar{display:flex;gap:6px;margin:2px 0 10px}
+.sumbar span{flex:none;font-size:12px;font-weight:700;padding:5px 10px;border-radius:12px;background:var(--solid);border:1px solid var(--line);color:var(--ink)}
+.sumbar b{color:var(--accent);font-variant-numeric:tabular-nums}
 
 /* 상세 카드 (시트, 사용자 선택 C안): 머리 → 주소·전화 칸 → 큰 버튼 3개(전화·길찾기·예약 찾기) → 다른 앱 목록 */
 .dt-top{display:flex;gap:12px;align-items:center}
@@ -293,6 +301,8 @@ details.help code{background:var(--chip);padding:1px 5px;border-radius:5px;font-
 .sc .ci{width:32px;height:32px}
 .sc.none{border-top:1px solid var(--line);padding:16px}
 .mapmsg{padding-top:calc(var(--fh,0px) + 12px)}
+/* 목록 탭에서는 떠 있는 거르기 줄 뒤로 글이 비치지 않게 바탕을 채운다 */
+body:not([data-tab="map"]) #fbar{background:var(--bg);box-shadow:0 1px 0 var(--line);padding-bottom:8px}
 </style>
 </head>
 <body>
@@ -638,7 +648,7 @@ const AppKit = (() => {
 </script>
 <script src="config.js"></script>
 <script>
-const BUILD = '1797722424';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
+const BUILD = '1797722625';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
 AppKit.fixViewport({ gap: false });
 AppKit.autoUpdate(BUILD);
 AppKit.showErrors(BUILD);
@@ -882,13 +892,30 @@ function drawStrip() {
   const ns = el.querySelector('.scards'); if (ns) ns.scrollLeft = sl;
   document.documentElement.style.setProperty('--strip-h', el.offsetHeight + 'px');
 }
+/* 주변 목록: 거리별 묶음(200m·500m·1km·3km·더 멀리) + 위에 업종별 개수 */
+const BANDS = [[200, '걸어서 3분 · 200m 안', '#2f9e44'], [500, '걸어서 7분 · 500m 안', '#4f93c9'], [1000, '걸어서 15분 · 1km 안', '#6741d9'], [3000, '차로 가까운 · 3km 안', '#e8590c'], [Infinity, '더 멀리', '#868e96']];
 function drawList() {
   const sc = $('#sc'), o = S.origin, top = sc.scrollTop;
   const LIM = 150, rows = S.near.slice(0, LIM);
-  sc.innerHTML = `<div class="lhead"><span><b>${S.near.length.toLocaleString()}</b>곳 · ${M.ready ? '지도에 보이는 범위' : '용인시 전체'}</span><span>${esc(o?.label || '')}에서 가까운 순</span></div>`
-    + (rows.length ? `<div class="list">${rows.map(([d, i]) => { const r = S.R[i]; return `<button type="button" class="li" data-open="${i}">${icon(r.cat)}<span class="nm">${esc(r.name)}</span><span class="sub">${sub(r)}</span><span class="dist">${fmtD(d)}</span></button>`; }).join('')}</div>`
-      + (S.near.length > LIM ? `<p class="more ak-center">가까운 ${LIM}곳까지 보여요. 지도를 확대하거나 조건을 더 좁혀 보세요.</p>` : '')
-      : `<div class="ak-empty">조건에 맞는 가맹점이 없어요.<br>검색어나 업종·동네를 바꿔 보세요.<br><button type="button" data-reset>조건 모두 풀기</button></div>`);
+  const row = ([d, i]) => { const r = S.R[i]; return `<button type="button" class="li" data-open="${i}">${icon(r.cat)}<span class="nm">${esc(r.name)}</span><span class="sub">${sub(r)}</span><span class="dist">${fmtD(d)}</span></button>`; };
+  let h = `<div class="lhead"><span><b>${S.near.length.toLocaleString()}</b>곳 · ${M.ready ? '지도에 보이는 범위' : '용인시 전체'}</span><span>${esc(o?.label || '')}에서 가까운 순</span></div>`;
+  if (!rows.length) {
+    sc.innerHTML = h + `<div class="ak-empty">조건에 맞는 가맹점이 없어요.<br>검색어나 업종·동네를 바꿔 보세요.<br><button type="button" data-reset>조건 모두 풀기</button></div>`;
+    sc.scrollTop = top; return;
+  }
+  const cnt = new Array(CATS.length).fill(0);
+  S.near.forEach(([, i]) => cnt[S.R[i].cat]++);
+  const tops = cnt.map((n, k) => [n, k]).filter(x => x[0]).sort((a, b) => b[0] - a[0]);
+  if (tops.length > 1) h += `<div class="sumbar ak-hscroll">${tops.map(([n, k]) => `<span>${CATS[k].name} <b>${n.toLocaleString()}</b></span>`).join('')}</div>`;
+  let lo = 0, first = true;
+  for (const [hi, name, col] of BANDS) {
+    const part = rows.filter(([d]) => d >= lo && d < hi); lo = hi;
+    if (!part.length) continue;
+    h += `<div class="g-h ${first ? 'first' : ''}" style="--gc:${col}"><i></i>${name} <span>${part.length.toLocaleString()}곳</span></div><div class="list">${part.map(row).join('')}</div>`;
+    first = false;
+  }
+  if (S.near.length > LIM) h += `<p class="more ak-center">가까운 ${LIM}곳까지 보여요. 지도를 확대하거나 조건을 더 좁혀 보세요.</p>`;
+  sc.innerHTML = h;
   sc.scrollTop = top;
 }
 function drawSet() {
@@ -973,6 +1000,7 @@ tabs = AppKit.tabs({
   ids: ['map', 'list', 'set'], remember: 'ypay-map.tab',
   render(id) {
     const isMap = id === 'map';
+    document.body.dataset.tab = id;
     $('#mapv').hidden = !isMap; $('#sc').hidden = isMap; $('#fbar').hidden = id === 'set';
     if (isMap) { M.init(); setTimeout(() => { M.relayout(); drawStrip(); }, 0); }
     if (id === 'list') { if (!M.ready) updateNear(); drawList(); }
