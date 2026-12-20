@@ -684,7 +684,7 @@ const AppKit = (() => {
 </script>
 <script src="config.js"></script>
 <script>
-const BUILD = '1797724260';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
+const BUILD = '1797764300';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
 AppKit.fixViewport({ gap: false });
 AppKit.autoUpdate(BUILD);
 AppKit.showErrors(BUILD);
@@ -735,20 +735,130 @@ const S = {
   fl: [], near: [], origin: null, my: null, sel: -1,
 };
 
-/* ── 자료 읽기: 실제 자료(data/yongin.json)가 없으면 예시 자료 ── */
+/* ── 자료 읽기: 이 휴대폰에 받아 둔 자료 · 저장소 자료(data/yongin.json) 중 새것 → 없으면 예시 자료 ── */
 async function loadData() {
   const get = async u => { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); };
-  let d;
-  try { d = await get('data/yongin.json'); } catch (e) { d = await get('data/sample.json'); }
+  const [mine, repo] = await Promise.all([DB.get('data').catch(() => null), get('data/yongin.json').catch(() => null)]);
+  let d = [mine, repo].filter(x => x && x.n).sort((a, b) => String(b.got || '').localeCompare(String(a.got || '')))[0];
+  if (d) d.from = d === mine ? 'phone' : 'repo';
+  else d = await get('data/sample.json');
+  useData(d);
+}
+function useData(d) {
   S.meta = d;
   const catOf = new Map();
   S.R = d.rows.map(([name, ii, road, lot, tel, lat, lng]) => {
     const ind = d.ind[ii] || '';
     if (!catOf.has(ind)) catOf.set(ind, CATS.findIndex(c => c.re.test(ind)));
-    const { gu, dong } = area(road, lot);
+    const { gu, dong } = area(road || '', lot || '');
     return { name, ind, road, lot, tel, lat, lng, cat: catOf.get(ind), gu, dong, key: (name + ' ' + ind + ' ' + road + ' ' + lot).toLowerCase() };
   });
 }
+
+/* ── 이 휴대폰에 자료 보관 (IndexedDB — 수만 곳이라 localStorage 에는 안 들어감) ── */
+const DB = (() => {
+  const open = () => new Promise((ok, no) => { const r = indexedDB.open('ypay-map', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  const run = (mode, f) => open().then(db => new Promise((ok, no) => { const t = db.transaction('kv', mode), q = f(t.objectStore('kv')); t.oncomplete = () => ok(q.result); t.onerror = () => no(t.error); }));
+  return { get: k => run('readonly', s => s.get(k)), set: (k, v) => run('readwrite', s => s.put(v, k)), del: k => run('readwrite', s => s.delete(k)) };
+})();
+
+/* ── 경기데이터드림 원자료(API 행 또는 CSV 행) → 앱 자료 ──
+   API 필드 이름과 내려받은 CSV 의 한글 머리글을 함께 받는다(이름이 조금 바뀌어도 글자로 찾음) */
+const GG = {
+  name: [/^CMPNM_NM$/, /^BIZPLC_NM$/, /상호/, /가맹점명/],
+  ind: [/^INDUTYPE_NM$/, /업종명/, /업종/],
+  road: [/^REFINE_ROADNM_ADDR$/, /정제.*도로명/, /도로명/],
+  lot: [/^REFINE_LOTNO_ADDR$/, /정제.*지번/, /지번/],
+  tel: [/^TELNO$/, /전화/],
+  lat: [/^REFINE_WGS84_LAT$/, /위도/, /^LAT/i],
+  lng: [/^REFINE_WGS84_LOGT$/, /경도/, /^(LOGT|LNG|LON)/i],
+  sigun: [/^SIGUN_NM$/, /시군명/, /시군/],
+  state: [/^LEAD_TAX_MAN_STATE$/, /^BSN_STATE_NM$/, /상태/],
+  std: [/^DATA_STD_DE$/, /기준일/],
+};
+function ggBuild(raw, src) {
+  if (!raw.length) throw new Error('받은 행이 없어요');
+  const keys = Object.keys(raw[0]), col = {};
+  for (const [f, res] of Object.entries(GG)) for (const re of res) { const k = keys.find(k => re.test(k.trim())); if (k) { col[f] = k; break; } }
+  if (!col.name) throw new Error('상호 열을 찾지 못했어요 (머리글: ' + keys.slice(0, 8).join(', ') + ' …)');
+  const v = (r, f) => col[f] && r[col[f]] != null ? String(r[col[f]]).trim() : '';
+  const ind = [], ix = new Map(), rows = [], seen = new Set();
+  let noXY = 0, std = '';
+  for (const r of raw) {
+    const sg = v(r, 'sigun'), road = v(r, 'road'), lot = v(r, 'lot');
+    if (sg ? !sg.includes('용인') : !/용인/.test(road + lot)) continue;
+    if (/폐업|휴업/.test(v(r, 'state'))) continue;
+    const name = v(r, 'name'); if (!name) continue;
+    const dup = name + '|' + (road || lot); if (seen.has(dup)) continue; seen.add(dup);
+    let lat = +v(r, 'lat'), lng = +v(r, 'lng');
+    if (!(lat > 33 && lat < 39 && lng > 124 && lng < 132)) { lat = lng = 0; noXY++; }
+    const i = v(r, 'ind') || '기타';
+    if (!ix.has(i)) { ix.set(i, ind.length); ind.push(i); }
+    std = std || v(r, 'std');
+    rows.push([name, ix.get(i), road, lot, v(r, 'tel'), lat ? +lat.toFixed(6) : 0, lng ? +lng.toFixed(6) : 0]);
+  }
+  if (!rows.length) throw new Error('용인시 가맹점이 한 곳도 없어요. 용인시(또는 경기도 전체) 자료인지 확인해 주세요');
+  return { v: 1, sample: false, sigun: '용인시', std: std || new Date().toISOString().slice(0, 10), got: new Date().toISOString(), src, n: rows.length, noXY, f: ['name', 'ind', 'road', 'lot', 'tel', 'lat', 'lng'], ind, rows };
+}
+
+/* 휴대폰(한국 인터넷)에서 바로 받기 — 경기데이터드림은 해외 서버(GitHub Actions 등)의 접속을 막는다 */
+async function ggFetch(key, onStep) {
+  const base = 'https://openapi.gg.go.kr/RegionMnyFacltStus', size = 1000;
+  const page = async no => {
+    let j;
+    try {
+      const r = await fetch(`${base}?KEY=${encodeURIComponent(key)}&Type=json&pIndex=${no}&pSize=${size}&SIGUN_NM=${encodeURIComponent('용인시')}`);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      j = await r.json();
+    } catch (e) { const x = new Error(e.message); x.net = true; throw x; }
+    if (j.RESULT) { if (j.RESULT.CODE === 'INFO-200') return { total: 0, rows: [] }; throw new Error(`${j.RESULT.CODE} ${j.RESULT.MESSAGE}`); }
+    const body = j.RegionMnyFacltStus; if (!Array.isArray(body)) throw new Error('예상과 다른 응답이에요');
+    const head = body[0]?.head || [], res = head.find(h => h.RESULT)?.RESULT;
+    if (res && res.CODE !== 'INFO-000') throw new Error(`${res.CODE} ${res.MESSAGE}`);
+    return { total: +(head.find(h => h.list_total_count != null)?.list_total_count || 0), rows: body[1]?.row || [] };
+  };
+  const first = await page(1), pages = Math.ceil(first.total / size);
+  let all = first.rows;
+  onStep(1, pages);
+  for (let p = 2; p <= pages; p++) { all = all.concat((await page(p)).rows); onStep(p, pages); }
+  return ggBuild(all, '경기데이터드림 RegionMnyFacltStus');
+}
+
+/* 내려받은 파일 가져오기: CSV(UTF-8 또는 EUC-KR) · 앱 자료 JSON · API 응답 JSON */
+async function ggImport(file) {
+  const buf = await file.arrayBuffer();
+  let text;
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { text = new TextDecoder('euc-kr').decode(buf); }
+  text = text.replace(/^\uFEFF/, '');
+  if (/^\s*[{[]/.test(text)) {
+    const j = JSON.parse(text);
+    if (j.rows && j.ind) return { ...j, sample: false, got: j.got || new Date().toISOString() };
+    const rows = j.RegionMnyFacltStus?.[1]?.row || (Array.isArray(j) ? j : null);
+    if (!rows) throw new Error('알 수 없는 JSON 이에요');
+    return ggBuild(rows, '경기데이터드림 JSON 파일');
+  }
+  return ggBuild(csvRows(text), '경기데이터드림 CSV 파일');
+}
+function csvRows(t) {
+  const out = []; let row = [], f = '', q = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(f); f = ''; if (row.some(x => x !== '')) out.push(row); row = []; }
+    else f += c;
+  }
+  if (f !== '' || row.length) { row.push(f); out.push(row); }
+  const head = (out.shift() || []).map(h => h.trim());
+  return out.map(r => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ''])));
+}
+async function keepData(d, how) {
+  await DB.set('data', d);
+  AppKit.toast(`${d.n.toLocaleString()}곳을 ${how} 이 휴대폰에 저장했어요`);
+  setTimeout(() => location.reload(), 900);
+}
+
 /* 주소에서 구·읍면동: 도로명 괄호 '(구갈동, …)' → 지번 주소의 '○○동/읍/면' 순 */
 function area(road, lot) {
   const s = road || lot || '';
@@ -993,12 +1103,26 @@ function drawSet() {
         <li><b>제품 설정 → 카카오맵</b>을 <b>사용함(ON)</b>으로</li>
         <li>위 '카카오맵 키'에 붙여 넣고 저장</li></ol></div></details></div>
   <div class="gh">가맹점 자료</div><div class="grp">
-    ${line(ri('#2f9e44', 'M4 6h16M4 12h16M4 18h10'), '자료', real ? '경기데이터드림' : '예시 자료', real ? '' : 'no')}
+    ${line(ri('#2f9e44', 'M4 6h16M4 12h16M4 18h10'), '자료', real ? (d.from === 'phone' ? '이 휴대폰에 받은 자료' : '경기데이터드림') : '예시 자료', real ? '' : 'no')}
     ${line(ri('#6741d9', 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'), '기준일', esc(d.std || '-'))}
     ${line(ri('#e8590c', 'M12 21s-6.5-6.2-6.5-11.2A6.5 6.5 0 0 1 18.5 9.8C18.5 14.8 12 21 12 21z'), '가맹점 수', (d.n || 0).toLocaleString() + '곳')}
     ${d.noXY ? line(ri('#868e96', 'M12 8v5M12 16v.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z'), '지도에서 빠진 곳', d.noXY.toLocaleString() + '곳 (좌표 없음)') : ''}
     ${d.got ? line(ri('#0c8599', 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7'), '받은 날', esc(d.got.slice(0, 10))) : ''}</div>
-  ${real ? '' : '<p class="gnote">지금은 화면 확인용 예시 가맹점이에요. 경기데이터드림 인증키를 저장소 비밀값으로 넣으면 GitHub Actions가 매달 실제 자료를 받아 와요(README).</p>'}
+  <div class="gh">실제 자료 받기</div><div class="grp">
+    <details ${real ? '' : 'open'}>${head(ri('#2f9e44', 'M12 4v11M7 10l5 5 5-5M5 20h14'), '이 휴대폰으로 받기', d.from === 'phone' ? '받아 둠' : null)}
+      <div class="in"><input id="ggk" type="text" autocomplete="off" spellcheck="false" placeholder="경기데이터드림 인증키" value="${esc(LS.get('ggKey', ''))}">
+        <button class="btn" type="button" data-ggfetch>용인시 가맹점 받기</button>
+        <p id="ggst" class="ak-center" style="margin:8px 0 0;font-size:12.5px">인증키와 자료는 이 휴대폰에만 저장돼요. 1~2분 걸려요.</p></div></details>
+    <details>${head(ri('#1971c2', 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7'), 'CSV 파일로 가져오기', '안 받아질 때')}
+      <div class="in"><ol>
+        <li><code>data.gg.go.kr</code>에서 <b>경기지역화폐 가맹점 현황</b>을 찾아 <b>CSV 파일 내려받기</b></li>
+        <li>아래 버튼으로 그 파일 고르기 (경기도 전체 파일이어도 용인시만 골라 담아요)</li></ol>
+        <label class="btn sub ak-center">CSV·JSON 파일 고르기<input id="ggfile" type="file" accept=".csv,.json,text/csv,application/json" hidden></label></div></details>
+    ${d.from === 'phone' ? `<details>${head(ri('#868e96', 'M6 3h9l4 4v14H6zM14 3v5h5'), '받은 자료 다루기')}
+      <div class="in"><button class="btn sub" type="button" data-ggsave>파일로 저장 (다른 휴대폰·저장소용)</button>
+        <button class="btn sub" type="button" data-ggdel>이 휴대폰의 자료 지우기</button>
+        <p class="gnote">저장한 <code>yongin.json</code>을 저장소 <code>ypay-map/data/</code>에 올리면 모든 휴대폰에서 보여요.</p></div></details>` : ''}</div>
+  ${real ? '' : '<p class="gnote">지금은 화면 확인용 예시 가맹점이에요. 경기데이터드림은 해외 서버의 접속을 막아서, 한국에 있는 이 휴대폰에서 받아요.</p>'}
   <div class="gh">도움말</div><div class="grp">
     <details>${head(ri('#d6336c', 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z'), '업종 색')}
       <div class="in"><div class="legend">${CATS.map((c, i) => `<span>${icon(i)}${c.name}</span>`).join('')}</div></div></details>
@@ -1111,8 +1235,33 @@ document.addEventListener('click', e => {
     LS.set('kakaoKey', v); AppKit.toast(v ? '키를 저장했어요. 지도를 다시 열어요' : '키를 지웠어요');
     setTimeout(() => location.reload(), 600); return;
   }
+  if (t.closest('[data-ggfetch]')) {
+    const key = ($('#ggk').value || '').trim(), st = $('#ggst'), b = t.closest('[data-ggfetch]');
+    if (!key) { AppKit.toast('경기데이터드림 인증키를 넣어 주세요'); return; }
+    LS.set('ggKey', key); b.disabled = true; st.textContent = '받는 중…';
+    ggFetch(key, (p, n) => { st.textContent = `받는 중… ${p} / ${n}쪽`; })
+      .then(d => { st.textContent = `${d.n.toLocaleString()}곳 받음`; return keepData(d, '받아서'); })
+      .catch(e => {
+        b.disabled = false;
+        st.innerHTML = e.net
+          ? '<b>바로 받을 수 없었어요.</b> 경기데이터드림이 브라우저 요청을 막았거나(CORS) 인터넷 연결 문제예요. 아래 <b>CSV 파일로 가져오기</b>를 써 주세요.'
+          : '받지 못했어요: ' + esc(e.message) + (/ERROR-(290|300|310)/.test(e.message) ? ' — 인증키를 확인해 주세요(발급 승인 전일 수도 있어요)' : '');
+      });
+    return;
+  }
+  if (t.closest('[data-ggsave]')) {
+    DB.get('data').then(d => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(d)], { type: 'application/json' })); a.download = 'yongin.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); });
+    return;
+  }
+  if (t.closest('[data-ggdel]')) { DB.del('data').then(() => { AppKit.toast('이 휴대폰의 자료를 지웠어요'); setTimeout(() => location.reload(), 700); }); return; }
   if (t.closest('#homeBtn')) { M.go(HOME, 4); return; }
   if (t.closest('#locBtn')) { locate(); return; }
+});
+document.addEventListener('change', e => {
+  if (e.target.id !== 'ggfile' || !e.target.files[0]) return;
+  AppKit.toast('파일을 읽는 중…');
+  ggImport(e.target.files[0]).then(d => keepData(d, '파일에서 읽어')).catch(err => AppKit.toast('가져오지 못했어요: ' + err.message));
+  e.target.value = '';
 });
 document.querySelector('#sheet').addEventListener('transitionend', () => { if (!sheet.isOpen) { M.select(-1); S.sel = -1; } });
 
