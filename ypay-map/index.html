@@ -274,7 +274,7 @@ button{touch-action:manipulation}
 .dt-big a.off{opacity:.45;pointer-events:none}
 .dt-big svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .gp-h{display:flex;flex-direction:column;gap:3px;margin:2px 2px 10px}.gp-h b{font-size:19px}.gp-h span{font-size:13px;color:var(--muted)}
-.gp-l{border-radius:14px;overflow:hidden;background:var(--card,#fff);margin-bottom:8px}.gp-l .li:first-child{border-top:0}
+.gp-l{border-radius:16px;overflow:hidden;background:var(--solid);border:1px solid var(--line);margin-bottom:8px}.gp-l .li:first-child{border-top:0}
 .gp-back{border:0;background:none;color:var(--accent);font:inherit;font-weight:700;font-size:14px;padding:0 2px 10px;cursor:pointer}
 .dt-h{font-size:12.5px;font-weight:800;color:var(--muted);margin:16px 2px 6px}
 .dt-list{border:1px solid var(--line);border-radius:14px;overflow:hidden}
@@ -687,7 +687,7 @@ const AppKit = (() => {
 </script>
 <script src="config.js"></script>
 <script>
-const BUILD = '1797765747';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
+const BUILD = '1797765973';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
 AppKit.fixViewport({ gap: false });
 AppKit.autoUpdate(BUILD);
 AppKit.showErrors(BUILD);
@@ -747,11 +747,17 @@ async function loadData() {
   else d = await get('data/sample.json');
   useData(d);
 }
+/* 경기데이터드림 업종 이름 '2309(치킨전문점/치킨전문점)' → '치킨전문점' (코드 떼고, 같은 말은 한 번) */
+const indName = raw => {
+  const s = String(raw || '').trim(), m = s.match(/^\s*\d*\s*\((.*)\)\s*$/);
+  if (!m) return s.replace(/^\d+\s*/, '') || '기타';
+  return [...new Set(m[1].split('/').map(x => x.trim()).filter(Boolean))].join(' · ') || '기타';
+};
 function useData(d) {
   S.meta = d;
   const catOf = new Map();
   S.R = d.rows.map(([name, ii, road, lot, tel, lat, lng]) => {
-    const ind = d.ind[ii] || '';
+    const ind = indName(d.ind[ii]);
     if (!catOf.has(ind)) catOf.set(ind, CATS.findIndex(c => c.re.test(ind)));
     const { gu, dong } = area(road || '', lot || '');
     return { name, ind, road, lot, tel, lat, lng, cat: catOf.get(ind), gu, dong, key: (name + ' ' + ind + ' ' + road + ' ' + lot).toLowerCase() };
