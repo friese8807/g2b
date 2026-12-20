@@ -273,6 +273,9 @@ button{touch-action:manipulation}
 .dt-big a.alt{background:var(--chip);color:var(--top-ink)}
 .dt-big a.off{opacity:.45;pointer-events:none}
 .dt-big svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.gp-h{display:flex;flex-direction:column;gap:3px;margin:2px 2px 10px}.gp-h b{font-size:19px}.gp-h span{font-size:13px;color:var(--muted)}
+.gp-l{border-radius:14px;overflow:hidden;background:var(--card,#fff);margin-bottom:8px}.gp-l .li:first-child{border-top:0}
+.gp-back{border:0;background:none;color:var(--accent);font:inherit;font-weight:700;font-size:14px;padding:0 2px 10px;cursor:pointer}
 .dt-h{font-size:12.5px;font-weight:800;color:var(--muted);margin:16px 2px 6px}
 .dt-list{border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .dt-list a{display:flex;align-items:center;gap:10px;padding:12px 14px;border-top:1px solid var(--line);text-decoration:none;color:var(--ink);font-size:14.5px;font-weight:700}
@@ -684,7 +687,7 @@ const AppKit = (() => {
 </script>
 <script src="config.js"></script>
 <script>
-const BUILD = '1797764300';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
+const BUILD = '1797765747';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
 AppKit.fixViewport({ gap: false });
 AppKit.autoUpdate(BUILD);
 AppKit.showErrors(BUILD);
@@ -909,7 +912,7 @@ const inB = (b, p) => p.lat >= b.s && p.lat <= b.n && p.lng >= b.w && p.lng <= b
 /* ── 지도 (카카오맵 JavaScript API + 마커 클러스터러) ── */
 const M = (() => {
   let map = null, K = null, clus = null, state = 'idle', selOv = null, meOv = null, idleTm = 0;
-  const markers = [], imgs = [];
+  const gm = new Map(), imgs = [], gimgs = new Map();   // gm: 좌표 묶음 키 → 마커 (같은 건물 가맹점은 좌표가 똑같아 핀이 겹침)
   const msg = html => { const m = $('#mapmsg'); m.hidden = !html; m.innerHTML = html || ''; $('#mapv').classList.toggle('nomap', !!html); };
   const keyCard = (why, fail) => `<div class="mk-bg"></div><div class="mk-sh">
     <h2>${why}</h2>
@@ -952,6 +955,7 @@ const M = (() => {
     setMarkers(S.fl);
     if (S.my) me(S.my);
     updateNear();
+    fillXY();
   }
   /* 마커 묶음 (사용자 선택 B안): 업종 비율 색 고리(도넛) + 가운데 흰 원에 개수.
      크기는 styles 로 주고(카카오가 이 크기로 가운데를 맞춤), 'clustered' 때 고리 색과 가운데 원만 바꾼다.
@@ -964,8 +968,9 @@ const M = (() => {
   function donut(cs) {
     for (const cl of cs) {
       const el = cl.getClusterMarker()?.getContent?.(); if (!el || !el.style) continue;
-      const ms = cl.getMarkers(), n = ms.length, cnt = new Array(CATS.length).fill(0);
-      ms.forEach(m => { if (m.__i != null) cnt[S.R[m.__i].cat]++; });
+      const ms = cl.getMarkers(), cnt = new Array(CATS.length).fill(0);
+      ms.forEach(m => (m.__is || []).forEach(i => cnt[S.R[i].cat]++));
+      const n = cnt.reduce((a, b) => a + b, 0) || ms.length;
       let acc = 0; const parts = [];
       cnt.forEach((c, k) => { if (!c) return; parts.push(`${CATS[k].c} ${acc / n * 360}deg ${(acc + c) / n * 360}deg`); acc += c; });
       if (parts.length) el.style.background = `conic-gradient(${parts.join(',')})`;
@@ -979,18 +984,75 @@ const M = (() => {
       + `<g transform="translate(7 6.5) scale(.667)" fill="none" stroke="${c.c}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="${c.p}"/></g></svg>`;
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
   }
-  function marker(i) {
-    if (markers[i]) return markers[i];
-    const r = S.R[i];
-    const m = new K.Marker({ position: new K.LatLng(r.lat, r.lng), image: imgs[r.cat], title: r.name });
-    m.__i = i;   // 묶음 도넛에서 업종을 세려고
-    K.event.addListener(m, 'click', () => openDetail(i));
-    return (markers[i] = m);
+  /* 같은 자리 여러 곳: 핀 + 오른쪽 위 개수 배지 */
+  function groupImg(ci, n) {
+    const k = ci + '|' + n;
+    if (gimgs.has(k)) return gimgs.get(k);
+    const c = CATS[ci], t = n > 99 ? '99+' : String(n), bw = t.length > 2 ? 24 : t.length > 1 ? 20 : 17;
+    const s = `<svg xmlns="http://www.w3.org/2000/svg" width="42" height="42" viewBox="0 0 42 42"><g transform="translate(0 4)"><path d="M15 36s-13-12.2-13-21.3A13 13 0 0 1 28 14.7C28 23.8 15 36 15 36z" fill="#fff" stroke="${c.c}" stroke-width="2.6"/>`
+      + `<g transform="translate(7 6.5) scale(.667)" fill="none" stroke="${c.c}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="${c.p}"/></g></g>`
+      + `<rect x="${41 - bw}" y="1" width="${bw}" height="17" rx="8.5" fill="#1f2a36" stroke="#fff" stroke-width="1.5"/>`
+      + `<text x="${41 - bw / 2}" y="13.3" text-anchor="middle" font-family="-apple-system,sans-serif" font-size="11" font-weight="800" fill="#fff">${t}</text></svg>`;
+    const im = new K.MarkerImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s), new K.Size(42, 42), { offset: new K.Point(15, 40) });
+    gimgs.set(k, im); return im;
   }
+  const gkey = r => r.lat.toFixed(5) + ',' + r.lng.toFixed(5);
   function setMarkers(list) {
     if (state !== 'ready') return;
     clus.clear();
-    clus.addMarkers(list.filter(i => S.R[i].lat).map(marker));
+    const groups = new Map();
+    for (const i of list) { const r = S.R[i]; if (!r.lat) continue; const k = gkey(r); (groups.get(k) || groups.set(k, []).get(k)).push(i); }
+    const ms = [];
+    for (const [k, is] of groups) {
+      const sig = k + '#' + is.join(',');
+      let m = gm.get(k);
+      if (!m || m.__sig !== sig) {
+        m?.setMap(null);
+        const r = S.R[is[0]], cnt = new Map();
+        is.forEach(i => cnt.set(S.R[i].cat, (cnt.get(S.R[i].cat) || 0) + 1));
+        const top = [...cnt].sort((a, b) => b[1] - a[1])[0][0];
+        m = new K.Marker({ position: new K.LatLng(r.lat, r.lng), image: is.length > 1 ? groupImg(top, is.length) : imgs[r.cat], title: is.length > 1 ? `${r.name} 외 ${is.length - 1}곳` : r.name });
+        m.__is = is; m.__sig = sig;
+        K.event.addListener(m, 'click', () => m.__is.length > 1 ? openGroup(m.__is) : openDetail(m.__is[0]));
+        gm.set(k, m);
+      }
+      ms.push(m);
+    }
+    clus.addMarkers(ms);
+  }
+  /* 좌표가 빈 가맹점: 카카오 주소 검색(지도 키로 동작)으로 위치를 찾아 채우고 이 휴대폰 자료에 저장.
+     한 번 찾아본 곳은 행 8번째 값(1)으로 표시해 다시 찾지 않는다 */
+  let geoBusy = false;
+  async function fillXY() {
+    const d = S.meta;
+    if (geoBusy || !d || d.sample || !K.services?.Geocoder) return;
+    const todo = []; d.rows.forEach((r, i) => { if (!r[5] && !r[7] && (r[2] || r[3])) todo.push(i); });
+    if (!todo.length) return;
+    geoBusy = true;
+    const gc = new K.services.Geocoder();
+    const find = q => new Promise(ok => { if (!q) return ok(null); gc.addressSearch(q, (res, st) => ok(st === K.services.Status.OK && res[0] ? [+res[0].y, +res[0].x] : null)); });
+    let found = 0, done = 0, lastSave = Date.now();
+    const st = $('#st'), base = st.textContent;
+    const save = async () => { d.noXY = d.rows.filter(r => !r[5]).length; await DB.set('data', d).catch(() => {}); setMarkers(S.fl); updateNear(); };
+    const work = async () => {
+      while (todo.length) {
+        const i = todo.shift(), r = d.rows[i];
+        const road = (r[2] || '').replace(/\s*\(.*\)\s*$/, '').trim();
+        const xy = await find(road) || await find(r[3]);
+        r[7] = 1; done++;
+        if (xy && xy[0] > 33 && xy[0] < 39 && xy[1] > 124 && xy[1] < 132) {
+          r[5] = +xy[0].toFixed(6); r[6] = +xy[1].toFixed(6);
+          Object.assign(S.R[i], { lat: r[5], lng: r[6] }); found++;
+        }
+        st.textContent = `위치 찾는 중 ${done}/${done + todo.length}`;
+        if (Date.now() - lastSave > 4000) { lastSave = Date.now(); await save(); }
+      }
+    };
+    await Promise.all([work(), work(), work(), work()]);
+    await save();
+    st.textContent = base;
+    geoBusy = false;
+    if (found) AppKit.toast(`좌표가 없던 ${found.toLocaleString()}곳을 주소로 찾아 지도에 올렸어요`);
   }
   function fitTo(list) {
     if (state !== 'ready') return;
@@ -1141,9 +1203,22 @@ const IC = {
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5',
   cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
 };
+/* 같은 자리(같은 건물) 가맹점 목록 */
+function openGroup(is) {
+  S.grp = is.slice().sort((a, b) => S.R[a].cat - S.R[b].cat || S.R[a].name.localeCompare(S.R[b].name, 'ko', { numeric: true }));
+  const r = S.R[is[0]], addr = (r.road || r.lot || '').replace(/\s*\(.*\)$/, ''), o = S.origin;
+  $('#detail').innerHTML = `
+    <div class="gp-h"><b>이 자리 ${is.length}곳</b><span>${esc(addr)}${r.lat && o ? ' · ' + fmtD(dist(o, r)) : ''}</span></div>
+    <div class="gp-l">${S.grp.map(i => { const x = S.R[i]; return `<button type="button" class="li" data-open="${i}">${icon(x.cat)}<span class="nm">${esc(x.name)}</span><span class="sub">${esc(x.ind)}</span><span class="dist">›</span></button>`; }).join('')}</div>`;
+  $('#detail').scrollTop = 0;
+  sheet.open();
+  M.select(is[0]);
+}
 function openDetail(i) {
   const r = S.R[i]; if (!r) return;
   S.sel = i;
+  const back = S.grp && S.grp.includes(i) ? `<button type="button" class="gp-back" data-grpback>‹ 이 자리 ${S.grp.length}곳 목록</button>` : '';
+  if (!back) S.grp = null;
   const c = CATS[r.cat], o = S.origin, d = r.lat && o ? fmtD(dist(o, r)) : '';
   const enc = encodeURIComponent, place = r.dong || r.gu || '용인', q = enc(`${r.name} ${place}`);
   const isFood = c.id === 'food' || c.id === 'cafe';
@@ -1155,7 +1230,7 @@ function openDetail(i) {
   const ctab = `https://app.catchtable.co.kr/ct/search/total?keyword=${enc(r.name)}`;
   const row = (href, lg, bg, fg, t, tag) => `<a href="${href}" target="_blank" rel="noopener"><span class="lg" style="background:${bg};color:${fg}">${lg}</span>${t}<span class="tag ${tag ? '' : 'no'}">${tag || '-'}</span><span class="ch">›</span></a>`;
   const addr = r.road || r.lot;
-  $('#detail').innerHTML = `
+  $('#detail').innerHTML = back + `
     <div class="dt-top">${icon(r.cat)}<div><div class="dt-name">${esc(r.name)}</div>
       <div class="dt-sub">${esc(c.name)} · ${esc(r.ind)}${r.dong ? ' · ' + esc(r.dong) : ''}</div>
       <div class="dt-sub">${d ? `${esc(o.label)}에서 <b>${d}</b>` : '좌표 정보 없음'}</div></div></div>
@@ -1212,8 +1287,9 @@ document.addEventListener('click', e => {
   }
   const g = t.closest('[data-gu]');
   if (g) { S.gu = g.dataset.gu; S.dong = ''; LS.set('gu', S.gu); LS.set('dong', ''); drawDongs(); applyFilter({ fit: !!S.gu }); if (!S.gu) M.go(HOME, 6); return; }
+  if (t.closest('[data-grpback]')) { openGroup(S.grp); return; }
   const op = t.closest('[data-open]');
-  if (op) { openDetail(+op.dataset.open); return; }
+  if (op) { if (!op.closest('.gp-l')) S.grp = null; openDetail(+op.dataset.open); return; }
   if (t.closest('#qclr')) { $('#q').value = ''; S.q = ''; $('#qclr').hidden = true; applyFilter(); return; }
   if (t.closest('[data-reset]')) { resetFilters(); return; }
   const tg = t.closest('[data-tabgo]');
