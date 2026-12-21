@@ -687,7 +687,7 @@ const AppKit = (() => {
 </script>
 <script src="config.js"></script>
 <script>
-const BUILD = '1797765973';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
+const BUILD = '1797862364';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
 AppKit.fixViewport({ gap: false });
 AppKit.autoUpdate(BUILD);
 AppKit.showErrors(BUILD);
@@ -1220,6 +1220,38 @@ function openGroup(is) {
   sheet.open();
   M.select(is[0]);
 }
+/* ── 카카오 장소 찾기: 공공 자료에는 전화번호가 거의 없고 예약 페이지 주소도 없다.
+   상세를 열 때 카카오 장소 검색(JS SDK services)으로 같은 가게를 찾아 전화번호와 카카오 장소 페이지(메뉴·영업시간·예약)를 붙인다.
+   이름이 비슷하고 300m 안에 있는 것만 같은 가게로 본다. 결과는 이 휴대폰에 기억(없음도 기억해 다시 묻지 않음) ── */
+const normName = s => String(s || '').replace(/\(주\)|\(유\)|㈜|주식회사|유한회사|\s|[·.,\-()[\]]/g, '').toLowerCase();
+const PL = LS.get('places', {});
+function findPlace(r) {
+  const key = r.name + '|' + (r.lat || 0).toFixed(4) + ',' + (r.lng || 0).toFixed(4);
+  if (key in PL) return Promise.resolve(PL[key]);
+  const SV = window.kakao?.maps?.services;
+  if (!SV || !r.lat) return Promise.resolve(null);
+  const ps = new SV.Places(), loc = new kakao.maps.LatLng(r.lat, r.lng), want = normName(r.name);
+  const ask = q => new Promise(ok => ps.keywordSearch(q, (d, st) => ok(st === SV.Status.OK ? d : []), { location: loc, radius: 400, sort: SV.SortBy.DISTANCE, size: 15 }));
+  const pick = list => {
+    let best = null, bs = 0;
+    for (const p of list) {
+      const n = normName(p.place_name), m = dist(r, { lat: +p.y, lng: +p.x });
+      if (m > 300) continue;
+      let sc = 0;
+      if (n === want) sc = 3; else if (n.includes(want) || want.includes(n)) sc = 2;
+      else { let k = 0; while (k < n.length && n[k] === want[k]) k++; if (k >= 3) sc = 1; }
+      if (sc && (sc > bs || (sc === bs && m < best.m))) { best = { ...p, m }; bs = sc; }
+    }
+    return best;
+  };
+  const q2 = String(r.name).replace(/\(주\)|\(유\)|㈜|주식회사|유한회사/g, '').trim();
+  return ask(q2).then(l => pick(l) || (r.road ? ask(r.road.replace(/^경기도\s*/, '').replace(/\s*\(.*$/, '')).then(pick) : null)).then(p => {
+    const v = p ? { url: String(p.place_url || '').replace(/^http:/, 'https:'), tel: p.phone || '', nm: p.place_name, cat: (p.category_name || '').split(' > ').slice(-1)[0] } : null;
+    PL[key] = v; const ks = Object.keys(PL); if (ks.length > 600) ks.slice(0, ks.length - 600).forEach(k => delete PL[k]);
+    LS.set('places', PL); return v;
+  }).catch(() => null);
+}
+
 function openDetail(i) {
   const r = S.R[i]; if (!r) return;
   S.sel = i;
@@ -1228,35 +1260,49 @@ function openDetail(i) {
   const c = CATS[r.cat], o = S.origin, d = r.lat && o ? fmtD(dist(o, r)) : '';
   const enc = encodeURIComponent, place = r.dong || r.gu || '용인', q = enc(`${r.name} ${place}`);
   const isFood = c.id === 'food' || c.id === 'cafe';
-  const tel = (r.tel || '').replace(/[^\d+]/g, '');
   const kmap = r.lat ? `https://map.kakao.com/link/map/${enc(r.name)},${r.lat},${r.lng}` : `https://map.kakao.com/link/search/${q}`;
   const kto = r.lat ? `https://map.kakao.com/link/to/${enc(r.name)},${r.lat},${r.lng}` : '';
   const nmap = `https://map.naver.com/p/search/${q}`;
   const nbook = `https://m.search.naver.com/search.naver?query=${enc(`${r.name} ${place} 예약`)}`;
   const ctab = `https://app.catchtable.co.kr/ct/search/total?keyword=${enc(r.name)}`;
-  const row = (href, lg, bg, fg, t, tag) => `<a href="${href}" target="_blank" rel="noopener"><span class="lg" style="background:${bg};color:${fg}">${lg}</span>${t}<span class="tag ${tag ? '' : 'no'}">${tag || '-'}</span><span class="ch">›</span></a>`;
+  const row = (href, lg, bg, fg, t, tag, id = '') => `<a ${id ? `id="${id}"` : ''} href="${href}" target="_blank" rel="noopener"><span class="lg" style="background:${bg};color:${fg}">${lg}</span><span class="t">${t}</span><span class="tag ${tag ? '' : 'no'}">${tag || '-'}</span><span class="ch">›</span></a>`;
   const addr = r.road || r.lot;
+  const telBtn = t => { const n = (t || '').replace(/[^\d+]/g, ''); return `<a id="dtTel" class="${n ? '' : 'off'}" href="${n ? 'tel:' + esc(n) : '#'}">${ico(IC.tel)}${n ? '전화' : '번호 없음'}</a>`; };
+  const infoBtn = (u, found) => `<a id="dtInfo" class="alt" href="${esc(u)}" target="_blank" rel="noopener">${ico(found ? IC.pin : IC.search)}${found ? '가게 정보' : '네이버에서 찾기'}</a>`;
   $('#detail').innerHTML = back + `
     <div class="dt-top">${icon(r.cat)}<div><div class="dt-name">${esc(r.name)}</div>
       <div class="dt-sub">${esc(c.name)} · ${esc(r.ind)}${r.dong ? ' · ' + esc(r.dong) : ''}</div>
       <div class="dt-sub">${d ? `${esc(o.label)}에서 <b>${d}</b>` : '좌표 정보 없음'}</div></div></div>
     <div class="dt-addr"><span>${esc(addr || '주소 정보 없음')}${r.road && r.lot ? `<small>지번 ${esc(r.lot.replace(/^경기도\s*/, ''))}</small>` : ''}
-      <small>${r.tel ? '☎ ' + esc(r.tel) : '등록된 전화번호 없음'}</small></span>${addr ? `<button type="button" data-copy="${esc(addr)}">복사</button>` : ''}</div>
+      <small id="dtTelLine">${r.tel ? '☎ ' + esc(r.tel) : (r.lat && window.kakao?.maps?.services ? '카카오에서 전화번호 찾는 중…' : '등록된 전화번호 없음')}</small></span>${addr ? `<button type="button" data-copy="${esc(addr)}">복사</button>` : ''}</div>
     <div class="dt-big">
-      <a class="${tel ? '' : 'off'}" href="${tel ? 'tel:' + esc(tel) : '#'}">${ico(IC.tel)}${tel ? '전화' : '번호 없음'}</a>
+      ${telBtn(r.tel)}
       <a class="alt ${kto ? '' : 'off'}" href="${kto || '#'}" target="_blank" rel="noopener">${ico(IC.route)}길찾기</a>
-      <a class="alt" href="${isFood ? ctab : nbook}" target="_blank" rel="noopener">${ico(IC.cal)}예약 찾기</a></div>
+      ${infoBtn(nmap, false)}</div>
     <div class="dt-h">다른 앱에서 보기</div>
     <div class="dt-list">
-      ${row(kmap, 'K', '#fee500', '#191919', r.lat ? '카카오맵에서 보기' : '카카오맵에서 찾기', r.lat ? '' : '검색')}
+      ${row(kmap, 'K', '#fee500', '#191919', r.lat ? '카카오맵에서 보기' : '카카오맵에서 찾기', r.lat ? '' : '검색', 'dtKmap')}
       ${row(nmap, 'N', '#03c75a', '#fff', '네이버 지도', '검색')}
       ${row(nbook, 'N', '#03c75a', '#fff', '네이버 예약', '검색')}
       ${isFood ? row(ctab, 'C', '#ff5a1f', '#fff', '캐치테이블', '검색') : ''}
     </div>
-    <p class="lnote ak-center">'검색'은 가게별 예약 페이지 주소를 알 수 없어 상호·동네로 검색한 결과로 열려요. 예약 찾기는 ${isFood ? '캐치테이블' : '네이버 예약'} 검색이에요.</p>`;
+    <p class="lnote ak-center" id="dtNote">'검색'은 상호·동네로 검색한 결과로 열려요. 예약은 가게마다 받는 곳이 달라 없을 수 있어요.</p>`;
   sheet.open();
   M.select(i);
   if (M.ready && r.lat) { const b = M.bounds(); if (b && !inB(b, r)) M.go(r); }
+  // 카카오 장소로 전화번호·가게 페이지 채우기 (그사이 다른 가게를 열었으면 버림)
+  findPlace(r).then(p => {
+    if (S.sel !== i || !sheet.isOpen) return;
+    const tl = $('#dtTelLine'); if (!tl) return;
+    const tel = r.tel || p?.tel || '';
+    tl.textContent = tel ? '☎ ' + tel + (r.tel ? '' : ' (카카오 장소 정보)') : '등록된 전화번호 없음';
+    if (!r.tel && p?.tel) $('#dtTel').outerHTML = telBtn(p.tel);
+    if (p?.url) {
+      $('#dtInfo').outerHTML = infoBtn(p.url, true);
+      const k = $('#dtKmap'); if (k) { k.href = p.url; k.querySelector('.t').textContent = '카카오 장소 (메뉴·리뷰·예약)'; }
+      $('#dtNote').textContent = `'가게 정보'는 카카오맵의 이 가게 페이지예요${p.nm && normName(p.nm) !== normName(r.name) ? ` (카카오 이름: ${p.nm})` : ''}. 예약을 받는 가게면 거기서 예약 버튼이 보여요. '검색'은 상호·동네 검색 결과로 열려요.`;
+    }
+  });
 }
 
 /* ── 탭 ── */
