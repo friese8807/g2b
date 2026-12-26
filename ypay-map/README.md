@@ -56,6 +56,21 @@
 
 `.github/workflows/ypay-data.yml` 은 매달 자동 실행을 껐어요(해외 차단 때문). 접속이 풀렸는지 볼 때만 수동 실행 — 실패해도 경고만 남겨요.
 
+### 3) NAS 에서 매달 자동으로 받기 (추천)
+
+국내에 있는 NAS 는 해외 차단에 걸리지 않을 것으로 보고 만든 방식이에요. NAS 가 자료를 받아 `main` 의 `data/yongin.json` 에 올리면 모든 휴대폰에서 같은 자료가 보여요. 앱 주소는 그대로예요.
+
+1. NAS 의 `docker/ypay` 폴더에 `nas/` 의 파일과 `tools/fetch_ypay.mjs` 를 함께 넣고, 빈 `data` 폴더를 만들어요.
+2. GitHub → Settings → Developer settings → **Fine-grained tokens** 에서 토큰을 만들어요. 저장소는 `g2b` 하나만, 권한은 **Contents: Read and write** 만.
+3. `ypay.env.example` 을 `ypay.env` 로 복사해 `GG_API_KEY`, `GH_TOKEN` 을 채워요.
+4. 시놀로지는 Container Manager → 프로젝트 → 생성 → 그 폴더 선택(QNAP 은 Container Station). SSH 는 `docker compose up -d`.
+5. 로그에 `GitHub main 에 올림` 이 나오면 끝이에요.
+
+- 켜면 바로 한 번 받고, 그 뒤로는 매달 1일 새벽 4시에 받아요. 실패하면 다음 날 새벽 4시에 다시 해요.
+- 0곳이거나 지난 자료의 70% 아래로 줄면 올리지 않아요. 내용이 같으면 커밋하지 않아요.
+- 지금 바로 다시 받기: `docker exec ypay-data node /app/run.mjs --once`
+- 토큰이 만료되면 로그에 `HTTP 401` 이 나와요. 새 토큰을 `ypay.env` 에 넣고 프로젝트를 다시 만들어요(재시작만으로는 새 값이 안 들어가요).
+
 ## 자료 구조와 수집 스크립트
 
 브라우저에서 경기데이터드림 API를 바로 부르면 CORS와 인증키 노출 문제가 있어서, 미리 받아 정적 JSON으로 둬요.
@@ -79,11 +94,12 @@ GG_API_KEY=인증키 node ypay-map/tools/fetch_ypay.mjs          # Node 18+, 패
 | `index.html` | 앱 전체(공통 키트 + 지도·목록·설정) |
 | `config.js` | 선택 설정(카카오 키). 비워 두면 화면에서 입력받음 |
 | `data/sample.json` | 예시 자료 |
-| `data/yongin.json` | 실제 자료 (Actions가 만듦) |
+| `data/yongin.json` | 실제 자료 (NAS가 만듦) |
 | `tools/fetch_ypay.mjs` | 경기데이터드림 수집 스크립트 |
+| `nas/` | NAS 에서 매달 받아 올리는 Docker 구성 |
 | `tools/make_sample.py` | 예시 자료 만들기 |
 | `manifest.webmanifest`, `sw.js`, `version.txt`, `icon-*-v2.png` | 홈 화면 앱(PWA) 구성 |
-| `../.github/workflows/ypay-data.yml` | 매달 자료 받기 |
+| `../.github/workflows/ypay-data.yml` | 자료 받기 수동 실행 (해외 차단 확인용) |
 
 ## 배포할 때
 
