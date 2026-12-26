@@ -1,0 +1,17 @@
+services:
+  ypay:
+    image: node:22-alpine
+    container_name: ypay-data
+    command: ["node", "/app/run.mjs"]
+    init: true
+    restart: unless-stopped
+    env_file: ypay.env
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - ./:/app:ro
+      - ./data:/data
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "3" }
