@@ -40,7 +40,7 @@ const F = {
 async function getJson(url, tries = 4) {
   for (let i = 1; ; i++) {
     try {
-      const r = await fetch(url, { headers: { Accept: 'application/json' } });
+      const r = await fetch(url);   // Accept: application/json 을 보내면 이 서버가 HTTP 500 을 준다
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return await r.json();
     } catch (e) {
